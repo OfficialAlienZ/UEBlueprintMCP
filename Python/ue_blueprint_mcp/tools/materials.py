@@ -130,6 +130,21 @@ def get_tools() -> list[Tool]:
             }
         ),
         Tool(
+            name="get_material_graph",
+            description=(
+                "Read a material's node graph: every expression with its full UPROPERTY dump, "
+                "every expression-to-expression connection, and every connection to a material output pin "
+                "(BaseColor, Metallic, ...). Uses the current material when material_name is omitted."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "material_name": {"type": "string", "description": "Name of the Material to read (default: current material)"}
+                },
+                "required": []
+            }
+        ),
+        Tool(
             name="create_material_instance",
             description="Create a Material Instance from a parent material with parameter overrides.",
             inputSchema={
@@ -204,6 +219,7 @@ TOOL_HANDLERS = {
     "set_material_expression_property": "set_material_expression_property",
     "set_material_property": "set_material_property",
     "compile_material": "compile_material",
+    "get_material_graph": "get_material_graph",
     "create_material_instance": "create_material_instance",
     "create_post_process_volume": "create_post_process_volume",
 }

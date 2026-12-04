@@ -129,6 +129,7 @@ Follow `docs/OPTIMIZE.md` (measure -> classify bottleneck -> audit -> fix -> re-
 - `connect_to_material_output` - Connect to material outputs (BaseColor, EmissiveColor, Metallic, Roughness, Normal, Opacity, etc.)
 - `set_material_expression_property` - Set properties on expression nodes
 - `compile_material` - Force material recompilation
+- `get_material_graph` - Read a material's graph: every expression with its full UPROPERTY dump, all expression connections, and material output connections (defaults to the current material)
 - `create_material_instance` - Create Material Instance with scalar/vector parameter overrides
 - `create_post_process_volume` - Spawn Post Process Volume actor with materials assigned
 
@@ -545,4 +546,4 @@ BaseColor, EmissiveColor, Metallic, Roughness, Specular, Normal, Opacity, Opacit
 - **AllowNegativeEmissiveColor:** true/false
 
 ### Material Context Tracking
-The MCP tracks `CurrentMaterial` and `MaterialNodeMap` in `FMCPEditorContext`. After creating expressions with `add_material_expression`, they can be referenced by name in subsequent `connect_material_expressions` calls. Use `$last` or `$last_node` to reference the most recently created expression.
+The MCP tracks `CurrentMaterial` and `MaterialNodeMap` in `FMCPEditorContext`. After creating expressions with `add_material_expression`, they can be referenced by name in subsequent `connect_material_expressions` calls. Use `$last` or `$last_node` to reference the most recently created expression. `get_material_graph` reports `node_name` only for expressions in this map; the map is not saved with the asset, so expressions from earlier sessions appear with their UObject `name` only.

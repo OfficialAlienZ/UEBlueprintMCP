@@ -53,7 +53,8 @@ UEBlueprintMCP/
 │       │       ├── NodeActions.h
 │       │       ├── ProjectActions.h
 │       │       ├── UMGActions.h         # Widget BPs (binding action implemented in UMGBindingActions.cpp)
-│       │       └── MaterialActions.h
+│       │       ├── MaterialActions.h
+│       │       └── MaterialInspectionActions.h # get_material_graph (read-only material graph export)
 │       └── Private/
 │           ├── MCPBridge.cpp        # Action registration & dispatch
 │           ├── MCPServer.cpp        # TCP listener, JSON parsing
@@ -84,7 +85,8 @@ UEBlueprintMCP/
 │               ├── ProjectActions.cpp
 │               ├── UMGActions.cpp
 │               ├── UMGBindingActions.cpp # set_text_block_binding (Designer property bindings)
-│               └── MaterialActions.cpp
+│               ├── MaterialActions.cpp
+│               └── MaterialInspectionActions.cpp
 │
 └── docs/
     ├── SKILL.md                     # Claude Code skill file (reference doc)

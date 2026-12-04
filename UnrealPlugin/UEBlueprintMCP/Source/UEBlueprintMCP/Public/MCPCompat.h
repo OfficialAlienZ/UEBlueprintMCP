@@ -110,6 +110,21 @@ namespace MCPCompat
 	inline UMaterial* GetMaterialInputs(UMaterial* Material) { return Material; }
 #endif
 
+	/** Copy of a material's expression list (UE5 keeps it in UMaterialExpressionCollection). */
+	inline TArray<UMaterialExpression*> GetMaterialExpressions(UMaterial* Material)
+	{
+		TArray<UMaterialExpression*> Result;
+#if MCP_UE5
+		for (UMaterialExpression* Expression : Material->GetExpressionCollection().Expressions)
+		{
+			Result.Add(Expression);
+		}
+#else
+		Result = Material->Expressions;
+#endif
+		return Result;
+	}
+
 	/** Pin type for a floating point value (PC_Real/PC_Double in UE5, PC_Float in UE4). */
 	inline void SetRealPinType(FEdGraphPinType& PinType)
 	{

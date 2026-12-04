@@ -24,6 +24,7 @@
 #include "Actions/ProjectActions.h"
 #include "Actions/UMGActions.h"
 #include "Actions/MaterialActions.h"
+#include "Actions/MaterialInspectionActions.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Kismet/GameplayStatics.h"
@@ -263,6 +264,7 @@ void UMCPBridge::RegisterActions()
 	ActionHandlers.Add(TEXT("connect_to_material_output"), MakeShared<FConnectToMaterialOutputAction>());
 	ActionHandlers.Add(TEXT("set_material_expression_property"), MakeShared<FSetMaterialExpressionPropertyAction>());
 	ActionHandlers.Add(TEXT("compile_material"), MakeShared<FCompileMaterialAction>());
+	ActionHandlers.Add(TEXT("get_material_graph"), MakeShared<FGetMaterialGraphAction>());
 	ActionHandlers.Add(TEXT("create_material_instance"), MakeShared<FCreateMaterialInstanceAction>());
 	ActionHandlers.Add(TEXT("create_post_process_volume"), MakeShared<FCreatePostProcessVolumeAction>());
 
