@@ -261,6 +261,7 @@ void UMCPBridge::RegisterActions()
 	ActionHandlers.Add(TEXT("set_material_property"), MakeShared<FSetMaterialPropertyAction>());
 	ActionHandlers.Add(TEXT("add_material_expression"), MakeShared<FAddMaterialExpressionAction>());
 	ActionHandlers.Add(TEXT("connect_material_expressions"), MakeShared<FConnectMaterialExpressionsAction>());
+	ActionHandlers.Add(TEXT("disconnect_material_expressions"), MakeShared<FDisconnectMaterialExpressionsAction>());
 	ActionHandlers.Add(TEXT("connect_to_material_output"), MakeShared<FConnectToMaterialOutputAction>());
 	ActionHandlers.Add(TEXT("set_material_expression_property"), MakeShared<FSetMaterialExpressionPropertyAction>());
 	ActionHandlers.Add(TEXT("compile_material"), MakeShared<FCompileMaterialAction>());

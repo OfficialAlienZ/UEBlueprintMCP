@@ -74,7 +74,10 @@ def get_tools() -> list[Tool]:
         ),
         Tool(
             name="connect_material_expressions",
-            description="Connect output of one expression to input of another.",
+            description=(
+                "Connect output of one expression to input of another. Node names resolve to expressions added "
+                "in this session or already in the material (by UObject name, as reported by get_material_graph)."
+            ),
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -85,6 +88,22 @@ def get_tools() -> list[Tool]:
                     "target_input": {"type": "string", "description": "Input pin name (A, B, Alpha, Input, etc.)"}
                 },
                 "required": ["material_name", "source_node", "target_node", "target_input"]
+            }
+        ),
+        Tool(
+            name="disconnect_material_expressions",
+            description=(
+                "Remove the wire feeding an expression input (the inverse of connect_material_expressions). "
+                "Use target_node and target_input with the same names as connect."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "material_name": {"type": "string", "description": "Name of the Material (default: current material)"},
+                    "target_node": {"type": "string", "description": "Name of the expression whose input is cleared"},
+                    "target_input": {"type": "string", "description": "Input pin name (A, B, Alpha, Input, etc.)"}
+                },
+                "required": ["target_node", "target_input"]
             }
         ),
         Tool(
@@ -215,6 +234,7 @@ TOOL_HANDLERS = {
     "create_material": "create_material",
     "add_material_expression": "add_material_expression",
     "connect_material_expressions": "connect_material_expressions",
+    "disconnect_material_expressions": "disconnect_material_expressions",
     "connect_to_material_output": "connect_to_material_output",
     "set_material_expression_property": "set_material_expression_property",
     "set_material_property": "set_material_property",

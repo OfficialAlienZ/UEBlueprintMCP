@@ -697,6 +697,24 @@ TSharedPtr<FJsonObject> FAddMaterialExpressionAction::ExecuteInternal(const TSha
 	return CreateSuccessResponse(Result);
 }
 
+UMaterialExpression* FMaterialAction::FindMaterialExpression(UMaterial* Material, FMCPEditorContext& Context, const FString& NodeName) const
+{
+	if (UMaterialExpression* Expr = Context.GetMaterialNode(NodeName))
+	{
+		return Expr;
+	}
+
+	// Expressions from earlier sessions are only known by their UObject name (as get_material_graph reports them)
+	for (UMaterialExpression* Expr : MCPCompat::GetMaterialExpressions(Material))
+	{
+		if (Expr && Expr->GetName() == NodeName)
+		{
+			return Expr;
+		}
+	}
+	return nullptr;
+}
+
 // =========================================================================
 // FConnectMaterialExpressionsAction
 // =========================================================================
@@ -710,7 +728,7 @@ bool FConnectMaterialExpressionsAction::Validate(const TSharedPtr<FJsonObject>& 
 	return true;
 }
 
-bool FConnectMaterialExpressionsAction::ConnectToExpressionInput(UMaterialExpression* SourceExpr, int32 OutputIndex,
+bool FMaterialAction::ConnectToExpressionInput(UMaterialExpression* SourceExpr, int32 OutputIndex,
 	UMaterialExpression* TargetExpr, const FString& InputName, FString& OutError) const
 {
 	// Handle common expression types with named inputs
@@ -913,7 +931,7 @@ TSharedPtr<FJsonObject> FConnectMaterialExpressionsAction::ExecuteInternal(const
 	int32 SourceOutputIndex = GetOptionalNumber(Params, TEXT("source_output_index"), 0);
 
 	// Find source node
-	UMaterialExpression* SourceExpr = Context.GetMaterialNode(SourceNodeName);
+	UMaterialExpression* SourceExpr = FindMaterialExpression(Material, Context, SourceNodeName);
 	if (!SourceExpr)
 	{
 		return CreateErrorResponse(
@@ -922,7 +940,7 @@ TSharedPtr<FJsonObject> FConnectMaterialExpressionsAction::ExecuteInternal(const
 	}
 
 	// Find target node
-	UMaterialExpression* TargetExpr = Context.GetMaterialNode(TargetNodeName);
+	UMaterialExpression* TargetExpr = FindMaterialExpression(Material, Context, TargetNodeName);
 	if (!TargetExpr)
 	{
 		return CreateErrorResponse(
@@ -942,6 +960,74 @@ TSharedPtr<FJsonObject> FConnectMaterialExpressionsAction::ExecuteInternal(const
 	// Build response
 	TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
 	Result->SetStringField(TEXT("source_node"), SourceNodeName);
+	Result->SetStringField(TEXT("target_node"), TargetNodeName);
+	Result->SetStringField(TEXT("target_input"), TargetInput);
+
+	return CreateSuccessResponse(Result);
+}
+
+// =========================================================================
+// FDisconnectMaterialExpressionsAction
+// =========================================================================
+
+bool FDisconnectMaterialExpressionsAction::Validate(const TSharedPtr<FJsonObject>& Params, FMCPEditorContext& Context, FString& OutError)
+{
+	FString TargetNode, TargetInput;
+	if (!GetRequiredString(Params, TEXT("target_node"), TargetNode, OutError)) return false;
+	if (!GetRequiredString(Params, TEXT("target_input"), TargetInput, OutError)) return false;
+	return true;
+}
+
+bool FDisconnectMaterialExpressionsAction::ClearExpressionInput(UMaterialExpression* TargetExpr, const FString& InputName, FString& OutError) const
+{
+	if (UMaterialExpressionCustom* Custom = Cast<UMaterialExpressionCustom>(TargetExpr))
+	{
+		for (FCustomInput& Input : Custom->Inputs)
+		{
+			if (Input.InputName.ToString().Equals(InputName, ESearchCase::IgnoreCase))
+			{
+				Input.Input.Expression = nullptr;
+				return true;
+			}
+		}
+		OutError = FString::Printf(TEXT("Custom node has no input named '%s'"), *InputName);
+		return false;
+	}
+
+	// A null source clears the input through the same name mapping that connect uses
+	return ConnectToExpressionInput(nullptr, 0, TargetExpr, InputName, OutError);
+}
+
+TSharedPtr<FJsonObject> FDisconnectMaterialExpressionsAction::ExecuteInternal(const TSharedPtr<FJsonObject>& Params, FMCPEditorContext& Context)
+{
+	FString Error;
+
+	UMaterial* Material = GetMaterialByNameOrCurrent(Params, Context, Error);
+	if (!Material)
+	{
+		return CreateErrorResponse(Error, TEXT("material_not_found"));
+	}
+
+	FString TargetNodeName, TargetInput;
+	GetRequiredString(Params, TEXT("target_node"), TargetNodeName, Error);
+	GetRequiredString(Params, TEXT("target_input"), TargetInput, Error);
+
+	UMaterialExpression* TargetExpr = FindMaterialExpression(Material, Context, TargetNodeName);
+	if (!TargetExpr)
+	{
+		return CreateErrorResponse(
+			FString::Printf(TEXT("Target node '%s' not found in material '%s'"), *TargetNodeName, *Material->GetName()),
+			TEXT("target_not_found"));
+	}
+
+	if (!ClearExpressionInput(TargetExpr, TargetInput, Error))
+	{
+		return CreateErrorResponse(Error, TEXT("disconnect_failed"));
+	}
+
+	MarkMaterialModified(Material, Context);
+
+	TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
 	Result->SetStringField(TEXT("target_node"), TargetNodeName);
 	Result->SetStringField(TEXT("target_input"), TargetInput);
 
@@ -1065,7 +1151,7 @@ TSharedPtr<FJsonObject> FConnectToMaterialOutputAction::ExecuteInternal(const TS
 	int32 SourceOutputIndex = GetOptionalNumber(Params, TEXT("source_output_index"), 0);
 
 	// Find source node
-	UMaterialExpression* SourceExpr = Context.GetMaterialNode(SourceNodeName);
+	UMaterialExpression* SourceExpr = FindMaterialExpression(Material, Context, SourceNodeName);
 	if (!SourceExpr)
 	{
 		return CreateErrorResponse(
@@ -1167,7 +1253,7 @@ TSharedPtr<FJsonObject> FSetMaterialExpressionPropertyAction::ExecuteInternal(co
 	GetRequiredString(Params, TEXT("property_value"), PropertyValue, Error);
 
 	// Find node
-	UMaterialExpression* Expr = Context.GetMaterialNode(NodeName);
+	UMaterialExpression* Expr = FindMaterialExpression(Material, Context, NodeName);
 	if (!Expr)
 	{
 		return CreateErrorResponse(

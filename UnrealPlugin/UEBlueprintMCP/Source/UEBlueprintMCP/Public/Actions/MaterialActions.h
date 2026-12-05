@@ -33,6 +33,13 @@ protected:
 
 	/** Mark material as modified and trigger recompilation */
 	void MarkMaterialModified(UMaterial* Material, FMCPEditorContext& Context) const;
+
+	/** Find an expression by session node name, falling back to the UObject name of expressions already in the asset */
+	UMaterialExpression* FindMaterialExpression(UMaterial* Material, FMCPEditorContext& Context, const FString& NodeName) const;
+
+	/** Connect a named input on an expression (handles type-specific input property mapping). A null source clears the input. */
+	bool ConnectToExpressionInput(UMaterialExpression* SourceExpr, int32 OutputIndex,
+		UMaterialExpression* TargetExpr, const FString& InputName, FString& OutError) const;
 };
 
 
@@ -132,10 +139,36 @@ protected:
 	virtual bool Validate(const TSharedPtr<FJsonObject>& Params, FMCPEditorContext& Context, FString& OutError) override;
 	virtual FString GetActionName() const override { return TEXT("connect_material_expressions"); }
 
+};
+
+
+/**
+ * FDisconnectMaterialExpressionsAction
+ *
+ * Removes the wire feeding an expression input (the inverse of connect_material_expressions).
+ * Clearing an input that has no wire succeeds.
+ *
+ * Parameters:
+ *   - material_name (optional): Name of the Material (default: current material)
+ *   - target_node (required): Name of the expression whose input is cleared
+ *   - target_input (required): Input pin name, same names as connect_material_expressions
+ *
+ * Returns:
+ *   - target_node: Target node name
+ *   - target_input: Input pin that was cleared
+ */
+class UEBLUEPRINTMCP_API FDisconnectMaterialExpressionsAction : public FMaterialAction
+{
+public:
+	virtual TSharedPtr<FJsonObject> ExecuteInternal(const TSharedPtr<FJsonObject>& Params, FMCPEditorContext& Context) override;
+
+protected:
+	virtual bool Validate(const TSharedPtr<FJsonObject>& Params, FMCPEditorContext& Context, FString& OutError) override;
+	virtual FString GetActionName() const override { return TEXT("disconnect_material_expressions"); }
+
 private:
-	/** Connect to a named input on an expression (handles type-specific input property mapping) */
-	bool ConnectToExpressionInput(UMaterialExpression* SourceExpr, int32 OutputIndex,
-		UMaterialExpression* TargetExpr, const FString& InputName, FString& OutError) const;
+	/** Clear the wire on a named input. Custom nodes keep their pin and only lose the expression. */
+	bool ClearExpressionInput(UMaterialExpression* TargetExpr, const FString& InputName, FString& OutError) const;
 };
 
 

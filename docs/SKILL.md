@@ -126,6 +126,7 @@ Follow `docs/OPTIMIZE.md` (measure -> classify bottleneck -> audit -> fix -> re-
 - `set_material_property` - Set material-level properties (ShadingModel, TwoSided, BlendMode, OpacityMaskClipValue, etc.)
 - `add_material_expression` - Add expression node (40+ types: SceneTexture, Noise, Time, Add, Multiply, Lerp, Constant, ScalarParameter, VectorParameter, Custom HLSL, etc.)
 - `connect_material_expressions` - Wire expression inputs (A, B, Alpha, Input, Position, etc.)
+- `disconnect_material_expressions` - Remove the wire on an expression input (`target_node`, `target_input`; same names as connect)
 - `connect_to_material_output` - Connect to material outputs (BaseColor, EmissiveColor, Metallic, Roughness, Normal, Opacity, etc.)
 - `set_material_expression_property` - Set properties on expression nodes
 - `compile_material` - Force material recompilation
@@ -546,4 +547,4 @@ BaseColor, EmissiveColor, Metallic, Roughness, Specular, Normal, Opacity, Opacit
 - **AllowNegativeEmissiveColor:** true/false
 
 ### Material Context Tracking
-The MCP tracks `CurrentMaterial` and `MaterialNodeMap` in `FMCPEditorContext`. After creating expressions with `add_material_expression`, they can be referenced by name in subsequent `connect_material_expressions` calls. Use `$last` or `$last_node` to reference the most recently created expression. `get_material_graph` reports `node_name` only for expressions in this map; the map is not saved with the asset, so expressions from earlier sessions appear with their UObject `name` only.
+The MCP tracks `CurrentMaterial` and `MaterialNodeMap` in `FMCPEditorContext`. After creating expressions with `add_material_expression`, they can be referenced by name in subsequent `connect_material_expressions` calls. Use `$last` or `$last_node` to reference the most recently created expression. `get_material_graph` reports `node_name` only for expressions in this map; the map is not saved with the asset, so expressions from earlier sessions appear with their UObject `name` only. Connect, connect_to_material_output, set_material_expression_property and disconnect_material_expressions also accept those UObject names for expressions already in the asset (the session map is checked first).
