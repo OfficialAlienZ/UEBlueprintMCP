@@ -104,6 +104,15 @@ void FMCPServer::Stop()
 		ListenerSocket->Close();
 	}
 
+	{
+		// Unblock client threads that may be waiting in a blocking receive
+		FScopeLock Lock(&ClientSocketsLock);
+		for (FSocket* ClientSocket : ActiveClientSockets)
+		{
+			ClientSocket->Shutdown(ESocketShutdownMode::ReadWrite);
+		}
+	}
+
 	if (Thread)
 	{
 		// Never wait on our own thread - would deadlock if Stop()
@@ -138,6 +147,8 @@ uint32 FMCPServer::Run()
 {
 	bIsRunning = true;
 
+	TArray<TFuture<void>> ClientTasks;
+
 	while (!bShouldStop)
 	{
 		// Wait for connection (with timeout so we can check bShouldStop)
@@ -151,21 +162,47 @@ uint32 FMCPServer::Run()
 				if (ClientSocket)
 				{
 					UE_LOG(LogTemp, Log, TEXT("UEBlueprintMCP: Client connected"));
-					HandleClient(ClientSocket);
-					UE_LOG(LogTemp, Log, TEXT("UEBlueprintMCP: Client disconnected"));
-
-					ISocketSubsystem* SocketSubsystem = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
-					if (SocketSubsystem)
+					ClientTasks.Add(Async(EAsyncExecution::Thread, [this, ClientSocket]()
 					{
-						SocketSubsystem->DestroySocket(ClientSocket);
-					}
+						ServeClient(ClientSocket);
+					}));
 				}
 			}
 		}
+
+		ClientTasks.RemoveAll([](const TFuture<void>& Task) { return Task.IsReady(); });
+	}
+
+	// Client threads exit on bShouldStop (Stop() also shuts their sockets down)
+	for (TFuture<void>& Task : ClientTasks)
+	{
+		Task.Wait();
 	}
 
 	bIsRunning = false;
 	return 0;
+}
+
+void FMCPServer::ServeClient(FSocket* ClientSocket)
+{
+	{
+		FScopeLock Lock(&ClientSocketsLock);
+		ActiveClientSockets.Add(ClientSocket);
+	}
+
+	HandleClient(ClientSocket);
+	UE_LOG(LogTemp, Log, TEXT("UEBlueprintMCP: Client disconnected"));
+
+	{
+		FScopeLock Lock(&ClientSocketsLock);
+		ActiveClientSockets.Remove(ClientSocket);
+	}
+
+	ISocketSubsystem* SocketSubsystem = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
+	if (SocketSubsystem)
+	{
+		SocketSubsystem->DestroySocket(ClientSocket);
+	}
 }
 
 void FMCPServer::Exit()
@@ -206,9 +243,20 @@ void FMCPServer::HandleClient(FSocket* ClientSocket)
 		uint32 PendingDataSize = 0;
 		if (!ClientSocket->HasPendingData(PendingDataSize) || PendingDataSize == 0)
 		{
+			// A closed peer makes the socket readable with no data, so HasPendingData alone never
+			// reports it. Only peek when the socket is readable, so a blocking recv never waits.
+			if (ClientSocket->Wait(ESocketWaitConditions::WaitForRead, FTimespan::Zero()))
+			{
+				uint8 PeekByte;
+				int32 PeekBytes = 0;
+				if (!ClientSocket->Recv(&PeekByte, 1, PeekBytes, ESocketReceiveFlags::Peek) || PeekBytes == 0)
+				{
+					UE_LOG(LogTemp, Log, TEXT("UEBlueprintMCP: Client disconnected (EOF)"));
+					break;
+				}
+			}
+
 			// No data available - sleep briefly and continue
-			// On Mac, we must NOT do a blocking peek recv when there's no data,
-			// as it can return errors that look like disconnections.
 			FPlatformProcess::Sleep(0.01f);
 			continue;
 		}

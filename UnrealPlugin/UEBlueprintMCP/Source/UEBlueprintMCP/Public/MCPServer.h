@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "HAL/CriticalSection.h"
 #include "HAL/Runnable.h"
 #include "Sockets.h"
 #include "SocketSubsystem.h"
@@ -18,6 +19,7 @@ class UMCPBridge;
  *
  * Key differences from original UnrealMCP:
  * - Persistent connections (socket stays open between commands)
+ * - Each client is served on its own thread, so a stale client never blocks new ones
  * - ping/close commands handled without game thread
  * - Timeout handling for stale connections
  */
@@ -45,6 +47,9 @@ public:
 	virtual void Exit() override;
 
 private:
+	/** Serve one accepted client on its own thread, then close its socket */
+	void ServeClient(FSocket* ClientSocket);
+
 	/** Handle a single client connection */
 	void HandleClient(FSocket* ClientSocket);
 
@@ -95,9 +100,12 @@ private:
 	/** Flag indicating if server is running */
 	TAtomic<bool> bIsRunning;
 
-	/** Connection timeout in seconds */
+	/** Sockets of clients currently being served. Guarded by ClientSocketsLock. */
+	TArray<FSocket*> ActiveClientSockets;
+	FCriticalSection ClientSocketsLock;
+
+	/** Idle timeout in seconds (only counts received messages; dead peers are caught earlier by the EOF check) */
 #if PLATFORM_MAC
-	// Mac: Longer timeout since keepalive handles connection health
 	static constexpr float ConnectionTimeout = 300.0f;
 #else
 	static constexpr float ConnectionTimeout = 60.0f;
