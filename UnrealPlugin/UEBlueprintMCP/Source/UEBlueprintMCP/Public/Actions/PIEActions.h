@@ -137,3 +137,25 @@ protected:
 	virtual FString GetActionName() const override { return TEXT("execute_console_command"); }
 	virtual bool RequiresSave() const override { return false; }
 };
+
+/**
+ * FSetTimeDilationAction
+ *
+ * Set the global time dilation of the running Play-In-Editor world (WorldSettings.TimeDilation).
+ * 1.0 is normal speed, 0.5 is half speed. Requires a running PIE session.
+ *
+ * Parameters:
+ *   - value (required, >= 0): Time dilation, clamped to the world's MinGlobalTimeDilation / MaxGlobalTimeDilation
+ *
+ * Returns requested, time_dilation (the value actually applied) and clamped.
+ */
+class UEBLUEPRINTMCP_API FSetTimeDilationAction : public FEditorAction
+{
+public:
+	virtual TSharedPtr<FJsonObject> ExecuteInternal(const TSharedPtr<FJsonObject>& Params, FMCPEditorContext& Context) override;
+
+protected:
+	virtual bool Validate(const TSharedPtr<FJsonObject>& Params, FMCPEditorContext& Context, FString& OutError) override;
+	virtual FString GetActionName() const override { return TEXT("set_time_dilation"); }
+	virtual bool RequiresSave() const override { return false; }
+};

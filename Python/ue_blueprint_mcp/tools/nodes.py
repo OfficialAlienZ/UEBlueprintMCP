@@ -405,6 +405,26 @@ def get_tools() -> list[Tool]:
             }
         ),
         Tool(
+            name="add_select_node",
+            description=(
+                "Add a Select node (value picker, like a ternary or switch on an index). Output = the option pin "
+                "chosen by the index. Default: integer index with num_options option pins (2-32). Pass enum_name to "
+                "switch on an enum instead (one option per enum entry). Returns node_id, index_pin, option_pins "
+                "(in order), output_pin and index_type. Wire values with connect_blueprint_nodes or set_node_pin_default."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "blueprint_name": {"type": "string", "description": "Name of the Blueprint"},
+                    "graph_name": {"type": "string", "description": "Optional graph name (defaults to event graph)"},
+                    "num_options": {"type": "integer", "minimum": 2, "maximum": 32, "description": "Number of integer option pins (default 2). Not allowed with enum_name"},
+                    "enum_name": {"type": "string", "description": "Enum to switch on (name or asset path). One option per enum entry"},
+                    "node_position": {"type": "array", "items": {"type": "number"}, "description": "[X, Y] position. Omit to auto-place"}
+                },
+                "required": ["blueprint_name"]
+            }
+        ),
+        Tool(
             name="add_struct_node",
             description=(
                 "Add a Break Struct or Make Struct node (special nodes; add_blueprint_function_node cannot create them). "
@@ -689,6 +709,7 @@ TOOL_HANDLERS = {
     "add_array_get_node": "add_array_get_node",
     "add_switch_string_case": "add_switch_string_case",
     "add_return_node": "add_return_node",
+    "add_select_node": "add_select_node",
     "add_struct_node": "add_struct_node",
     "add_get_data_table_row_node": "add_get_data_table_row_node",
     # Flow Control

@@ -79,6 +79,16 @@ public class UEBlueprintMCP : ModuleRules
 			PrivateDependencyModuleNames.AddRange(new string[] { "EnhancedInput", "InputBlueprintNodes" });
 		}
 
+		// CollisionAnalyzer: UE 4.27 editor builds only. Its FCollisionAnalyzer class lives in a private header
+		// (the engine does not export it), so the private include directory is added too. See CollisionAnalyzerActions.cpp.
+		bool bCollisionAnalyzer = Target.Version.MajorVersion == 4 && Target.bBuildEditor;
+		PublicDefinitions.Add("MCP_WITH_COLLISION_ANALYZER=" + (bCollisionAnalyzer ? "1" : "0"));
+		if (bCollisionAnalyzer)
+		{
+			PrivateDependencyModuleNames.Add("CollisionAnalyzer");
+			PrivateIncludePaths.Add(System.IO.Path.Combine(EngineDirectory, "Source", "Developer", "CollisionAnalyzer", "Private"));
+		}
+
 		// RTTI/exceptions for crash handling (Windows SEH only - disable on Mac to avoid linker errors)
 		if (Target.Platform == UnrealTargetPlatform.Win64)
 		{

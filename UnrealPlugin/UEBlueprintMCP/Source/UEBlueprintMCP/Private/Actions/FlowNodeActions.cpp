@@ -9,8 +9,10 @@
 #include "EdGraphSchema_K2.h"
 #include "EdGraphSchema_K2_Actions.h"
 #include "K2Node_SwitchString.h"
+#include "K2Node_Select.h"
 #include "K2Node_FunctionEntry.h"
 #include "K2Node_FunctionResult.h"
+#include "MCPInspectionUtils.h"
 
 namespace
 {
@@ -156,3 +158,126 @@ TSharedPtr<FJsonObject> FAddReturnNodeAction::ExecuteInternal(const TSharedPtr<F
 	ResultData->SetArrayField(TEXT("pins"), PinNames);
 	return CreateSuccessResponse(ResultData);
 }
+
+// ============================================================================
+// add_select_node
+// ============================================================================
+
+namespace
+{
+	constexpr int32 Flow_MinSelectOptions = 2;
+	constexpr int32 Flow_MaxSelectOptions = 32;
+}
+
+bool FAddSelectNodeAction::Validate(const TSharedPtr<FJsonObject>& Params, FMCPEditorContext& Context, FString& OutError)
+{
+	const bool bHasNumOptions = Params->HasField(TEXT("num_options"));
+	const bool bHasEnum = !GetOptionalString(Params, TEXT("enum_name")).IsEmpty();
+	if (bHasNumOptions && bHasEnum)
+	{
+		OutError = TEXT("Pass either num_options (integer index) or enum_name (enum index), not both.");
+		return false;
+	}
+	if (bHasNumOptions)
+	{
+		if (!Params->HasTypedField<EJson::Number>(TEXT("num_options")))
+		{
+			OutError = TEXT("'num_options' must be a number.");
+			return false;
+		}
+		const double NumOptions = Params->GetNumberField(TEXT("num_options"));
+		if (NumOptions != FMath::FloorToDouble(NumOptions) || NumOptions < Flow_MinSelectOptions || NumOptions > Flow_MaxSelectOptions)
+		{
+			OutError = FString::Printf(TEXT("'num_options' must be an integer from %d to %d."), Flow_MinSelectOptions, Flow_MaxSelectOptions);
+			return false;
+		}
+	}
+	return ValidateGraph(Params, Context, OutError);
+}
+
+TSharedPtr<FJsonObject> FAddSelectNodeAction::ExecuteInternal(const TSharedPtr<FJsonObject>& Params, FMCPEditorContext& Context)
+{
+	UBlueprint* Blueprint = GetTargetBlueprint(Params, Context);
+	UEdGraph* TargetGraph = GetTargetGraph(Params, Context);
+
+	UEnum* Enum = nullptr;
+	const FString EnumName = GetOptionalString(Params, TEXT("enum_name"));
+	if (!EnumName.IsEmpty())
+	{
+		Enum = FMCPInspectionUtils::FindEnum(EnumName);
+		if (!Enum)
+		{
+			return CreateErrorResponse(FString::Printf(TEXT("Enum '%s' not found. Pass the enum name or a full asset path."), *EnumName), TEXT("not_found"));
+		}
+	}
+	const int32 NumOptions = Params->HasField(TEXT("num_options"))
+		? static_cast<int32>(Params->GetNumberField(TEXT("num_options")))
+		: Flow_MinSelectOptions;
+
+	UK2Node_Select* SelectNode = FEdGraphSchemaAction_K2NewNode::SpawnNode<UK2Node_Select>(
+		TargetGraph, GetNodePosition(Params), EK2NewNodeFlags::None);
+	if (!SelectNode)
+	{
+		return CreateErrorResponse(TEXT("Failed to create the Select node"), TEXT("execution_failed"));
+	}
+
+	if (Enum)
+	{
+		SelectNode->SetEnum(Enum, true);
+	}
+	else
+	{
+		// Each add/remove call changes the option count by one, so the loops are bounded by NumOptions.
+		TArray<UEdGraphPin*> OptionPins;
+		SelectNode->GetOptionPins(OptionPins);
+		for (int32 Count = OptionPins.Num(); Count < NumOptions && SelectNode->CanAddPin(); ++Count)
+		{
+			SelectNode->AddInputPin();
+		}
+		OptionPins.Reset();
+		SelectNode->GetOptionPins(OptionPins);
+		for (int32 Count = OptionPins.Num(); Count > NumOptions && SelectNode->CanRemoveOptionPinToNode(); --Count)
+		{
+			SelectNode->RemoveOptionPinToNode();
+		}
+		SelectNode->ReconstructNode();
+	}
+
+	TArray<UEdGraphPin*> OptionPins;
+	SelectNode->GetOptionPins(OptionPins);
+	if (!Enum && OptionPins.Num() != NumOptions)
+	{
+		const int32 Created = OptionPins.Num();
+		SelectNode->DestroyNode();
+		return CreateErrorResponse(FString::Printf(TEXT("Select node has %d option pins, expected %d."), Created, NumOptions), TEXT("execution_failed"));
+	}
+
+	MarkBlueprintModified(Blueprint, Context);
+	RegisterCreatedNode(SelectNode, Context);
+
+	TSharedPtr<FJsonObject> ResultData = MakeShared<FJsonObject>();
+	ResultData->SetStringField(TEXT("node_id"), SelectNode->NodeGuid.ToString());
+	ResultData->SetStringField(TEXT("index_type"), Enum ? Enum->GetName() : TEXT("int"));
+	if (const UEdGraphPin* IndexPin = SelectNode->GetIndexPin())
+	{
+		ResultData->SetStringField(TEXT("index_pin"), IndexPin->PinName.ToString());
+	}
+	if (const UEdGraphPin* ReturnPin = SelectNode->GetReturnValuePin())
+	{
+		ResultData->SetStringField(TEXT("output_pin"), ReturnPin->PinName.ToString());
+	}
+
+	TArray<TSharedPtr<FJsonValue>> OptionNames;
+	OptionPins.Reset();
+	SelectNode->GetOptionPins(OptionPins);
+	for (const UEdGraphPin* Pin : OptionPins)
+	{
+		if (Pin)
+		{
+			OptionNames.Add(MakeShared<FJsonValueString>(Pin->PinName.ToString()));
+		}
+	}
+	ResultData->SetArrayField(TEXT("option_pins"), OptionNames);
+	return CreateSuccessResponse(ResultData);
+}
+

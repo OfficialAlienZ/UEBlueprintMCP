@@ -141,7 +141,8 @@ protected:
 };
 
 /**
- * Bind a widget property (Text, Visibility, ColorAndOpacity...) to a pure function using the Designer binding mechanism.
+ * Bind a widget property (Text, Visibility, ColorAndOpacity...) using the Designer binding mechanism:
+ * to a pure function, or directly to a Widget Blueprint variable (source_property).
  * Implemented in UMGBindingActions.cpp.
  */
 class UEBLUEPRINTMCP_API FSetTextBlockBindingAction : public FEditorAction

@@ -9,6 +9,7 @@
 #include "Editor.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "Framework/Application/SlateApplication.h"
 #include "GameFramework/Actor.h"
 #include "HAL/FileManager.h"
 #include "IImageWrapper.h"
@@ -18,6 +19,7 @@
 #include "Modules/ModuleManager.h"
 #include "UnrealClient.h"
 #include "UObject/UnrealType.h"
+#include "Widgets/SViewport.h"
 
 namespace
 {
@@ -536,8 +538,22 @@ TSharedPtr<FJsonObject> FCheckConditionAction::ExecuteInternal(const TSharedPtr<
 
 namespace
 {
-	/** Pick the viewport to capture. Sets OutTarget to "pie" or "editor". */
-	FViewport* Observe_ResolveViewport(const FString& Requested, FString& OutTarget, FString& OutError)
+	/** What a screenshot is taken from. */
+	struct FObserveCaptureTarget
+	{
+		/** "pie" or "editor" */
+		FString Name;
+		FViewport* Viewport = nullptr;
+		/** PIE only: the game viewport widget, and the window that also draws its UI layers (UMG, HUD widgets). */
+		TSharedPtr<SViewport> GameWidget;
+		TSharedPtr<SWindow> Window;
+	};
+
+	/**
+	 * Pick the viewport to capture. PIE instance 0 is the primary session; higher indices are extra
+	 * multiplayer clients. Works for embedded PIE, New Editor Window PIE and Standalone Game.
+	 */
+	bool Observe_ResolveTarget(const FString& Requested, int32 PIEInstance, FObserveCaptureTarget& OutTarget, FString& OutError)
 	{
 		const bool bWantPIE = Requested == TEXT("pie") || (Requested == TEXT("auto") && FMCPPIE::IsRunning());
 		if (bWantPIE)
@@ -545,26 +561,81 @@ namespace
 			if (!FMCPPIE::IsRunning())
 			{
 				OutError = TEXT("No PIE session is running. Call start_pie first, or use target='editor'.");
-				return nullptr;
+				return false;
 			}
-			UGameViewportClient* GameViewport = GEditor->PlayWorld->GetGameViewport();
+			FWorldContext* Context = GEditor->GetPIEWorldContext(PIEInstance);
+			UGameViewportClient* GameViewport = Context && Context->World() ? Context->World()->GetGameViewport() : nullptr;
 			if (!GameViewport || !GameViewport->Viewport)
 			{
-				OutError = TEXT("The PIE game has no viewport yet (still starting, or the window is minimised).");
-				return nullptr;
+				OutError = TEXT("The PIE game has no viewport yet (still starting, the window is minimised, or pie_instance is out of range).");
+				return false;
 			}
-			OutTarget = TEXT("pie");
-			return GameViewport->Viewport;
+			OutTarget.Name = TEXT("pie");
+			OutTarget.Viewport = GameViewport->Viewport;
+			OutTarget.GameWidget = GameViewport->GetGameViewportWidget();
+			if (OutTarget.GameWidget.IsValid())
+			{
+				OutTarget.Window = FSlateApplication::Get().FindWidgetWindow(OutTarget.GameWidget.ToSharedRef());
+			}
+			return true;
 		}
 
 		FViewport* Viewport = GEditor ? GEditor->GetActiveViewport() : nullptr;
 		if (!Viewport)
 		{
 			OutError = TEXT("No active editor viewport is available.");
-			return nullptr;
+			return false;
 		}
-		OutTarget = TEXT("editor");
-		return Viewport;
+		OutTarget.Name = TEXT("editor");
+		OutTarget.Viewport = Viewport;
+		return true;
+	}
+
+	/**
+	 * Capture the window that hosts the PIE game through Slate, then crop it to the game viewport.
+	 * Only Slate sees UMG widgets, so this is the one path that includes them. Returns false when
+	 * the window is unavailable, in which case the caller falls back to the raw viewport pixels.
+	 */
+	bool Observe_CaptureGameWithUI(const FObserveCaptureTarget& Target, TArray<FColor>& OutPixels, int32& OutWidth, int32& OutHeight)
+	{
+		if (!Target.Window.IsValid() || !Target.GameWidget.IsValid())
+		{
+			return false;
+		}
+		const FGeometry WindowGeometry = Target.Window->GetCachedGeometry();
+		const FGeometry GameGeometry = Target.GameWidget->GetCachedGeometry();
+		const FVector2D WindowSize = WindowGeometry.GetLocalSize();
+		const FVector2D GameSize = GameGeometry.GetLocalSize();
+		if (WindowSize.X <= 0.0 || WindowSize.Y <= 0.0 || GameSize.X <= 0.0 || GameSize.Y <= 0.0)
+		{
+			return false;
+		}
+
+		TArray<FColor> WindowPixels;
+		FIntVector WindowImageSize(0, 0, 0);
+		if (!FSlateApplication::Get().TakeScreenshot(StaticCastSharedRef<SWidget>(Target.Window.ToSharedRef()), WindowPixels, WindowImageSize)
+			|| WindowImageSize.X <= 0 || WindowImageSize.Y <= 0 || WindowPixels.Num() != WindowImageSize.X * WindowImageSize.Y)
+		{
+			return false;
+		}
+
+		// Slate units can differ from image pixels (display scaling), so map the viewport rect using the image/window ratio.
+		const double ScaleX = WindowImageSize.X / WindowSize.X;
+		const double ScaleY = WindowImageSize.Y / WindowSize.Y;
+		const FVector2D Offset = GameGeometry.GetAbsolutePosition() - WindowGeometry.GetAbsolutePosition();
+		const int32 X0 = FMath::Clamp(FMath::RoundToInt(Offset.X * ScaleX), 0, WindowImageSize.X - 1);
+		const int32 Y0 = FMath::Clamp(FMath::RoundToInt(Offset.Y * ScaleY), 0, WindowImageSize.Y - 1);
+		const int32 X1 = FMath::Clamp(FMath::RoundToInt((Offset.X + GameSize.X) * ScaleX), X0 + 1, WindowImageSize.X);
+		const int32 Y1 = FMath::Clamp(FMath::RoundToInt((Offset.Y + GameSize.Y) * ScaleY), Y0 + 1, WindowImageSize.Y);
+
+		OutWidth = X1 - X0;
+		OutHeight = Y1 - Y0;
+		OutPixels.SetNumUninitialized(OutWidth * OutHeight);
+		for (int32 Row = 0; Row < OutHeight; ++Row)
+		{
+			FMemory::Memcpy(&OutPixels[Row * OutWidth], &WindowPixels[(Y0 + Row) * WindowImageSize.X + X0], OutWidth * sizeof(FColor));
+		}
+		return true;
 	}
 
 	/** Box-filter downscale. */
@@ -610,38 +681,48 @@ bool FTakeScreenshotAction::Validate(const TSharedPtr<FJsonObject>& Params, FMCP
 		OutError = TEXT("max_width must not be negative (0 = full size)");
 		return false;
 	}
-	FString TargetName;
-	return Observe_ResolveViewport(Target, TargetName, OutError) != nullptr;
+	if (GetOptionalNumber(Params, TEXT("pie_instance"), 0.0) < 0.0)
+	{
+		OutError = TEXT("pie_instance must not be negative (0 = primary PIE session)");
+		return false;
+	}
+	FObserveCaptureTarget TargetInfo;
+	return Observe_ResolveTarget(Target, static_cast<int32>(GetOptionalNumber(Params, TEXT("pie_instance"), 0.0)), TargetInfo, OutError);
 }
 
 TSharedPtr<FJsonObject> FTakeScreenshotAction::ExecuteInternal(const TSharedPtr<FJsonObject>& Params, FMCPEditorContext& Context)
 {
-	FString TargetName;
+	FObserveCaptureTarget Target;
 	FString Error;
-	FViewport* Viewport = Observe_ResolveViewport(GetOptionalString(Params, TEXT("target"), TEXT("auto")), TargetName, Error);
-	if (!Viewport)
+	if (!Observe_ResolveTarget(GetOptionalString(Params, TEXT("target"), TEXT("auto")), static_cast<int32>(GetOptionalNumber(Params, TEXT("pie_instance"), 0.0)), Target, Error))
 	{
 		return CreateErrorResponse(Error, TEXT("not_found"));
 	}
 
-	const FIntPoint Size = Viewport->GetSizeXY();
-	if (Size.X <= 0 || Size.Y <= 0)
-	{
-		return CreateErrorResponse(TEXT("The viewport has no size (window minimised or hidden?)"), TEXT("execution_failed"));
-	}
-
 	TArray<FColor> Pixels;
-	if (!Viewport->ReadPixels(Pixels) || Pixels.Num() != Size.X * Size.Y)
+	int32 Width = 0;
+	int32 Height = 0;
+	const bool bUIIncluded = Observe_CaptureGameWithUI(Target, Pixels, Width, Height);
+	if (!bUIIncluded)
 	{
-		return CreateErrorResponse(TEXT("Could not read pixels from the viewport"), TEXT("execution_failed"));
+		// Fallback: raw viewport pixels (3D scene and canvas HUD only, no Slate/UMG).
+		const FIntPoint Size = Target.Viewport->GetSizeXY();
+		if (Size.X <= 0 || Size.Y <= 0)
+		{
+			return CreateErrorResponse(TEXT("The viewport has no size (window minimised or hidden?)"), TEXT("execution_failed"));
+		}
+		if (!Target.Viewport->ReadPixels(Pixels) || Pixels.Num() != Size.X * Size.Y)
+		{
+			return CreateErrorResponse(TEXT("Could not read pixels from the viewport"), TEXT("execution_failed"));
+		}
+		Width = Size.X;
+		Height = Size.Y;
 	}
 	for (FColor& Pixel : Pixels)
 	{
 		Pixel.A = 255;
 	}
 
-	int32 Width = Size.X;
-	int32 Height = Size.Y;
 	const int32 MaxWidth = static_cast<int32>(GetOptionalNumber(Params, TEXT("max_width"), 960.0));
 	if (MaxWidth > 0 && Width > MaxWidth)
 	{
@@ -703,7 +784,8 @@ TSharedPtr<FJsonObject> FTakeScreenshotAction::ExecuteInternal(const TSharedPtr<
 	Result->SetStringField(TEXT("file"), FilePath);
 	Result->SetNumberField(TEXT("width"), Width);
 	Result->SetNumberField(TEXT("height"), Height);
-	Result->SetStringField(TEXT("target"), TargetName);
+	Result->SetStringField(TEXT("target"), Target.Name);
+	Result->SetBoolField(TEXT("ui_included"), bUIIncluded);
 	if (FMCPPIE::IsRunning())
 	{
 		Result->SetNumberField(TEXT("game_time"), GEditor->PlayWorld->GetTimeSeconds());

@@ -40,6 +40,11 @@
 #define MCP_WITH_ENHANCED_INPUT 0
 #endif
 
+// Defined by UEBlueprintMCP.Build.cs. 1 on UE 4.27 editor builds, where the CollisionAnalyzer module is linked.
+#ifndef MCP_WITH_COLLISION_ANALYZER
+#define MCP_WITH_COLLISION_ANALYZER 0
+#endif
+
 namespace MCPCompat
 {
 	/** MarkAsGarbage (UE5) / MarkPendingKill (UE4). */

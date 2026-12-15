@@ -302,8 +302,9 @@ def get_tools() -> list[Tool]:
             name="execute_console_command",
             description=(
                 "Run a console command in the PIE world (if running) or the editor world, e.g. 'stat fps', "
-                "'ke * MyEvent', 'slomo 0.5'. Returns handled and any direct output; many commands write to the "
-                "Output Log instead, so follow up with get_output_log. quit/exit/crash/py are rejected."
+                "'ke * MyEvent'. Returns handled and any direct output; many commands write to the "
+                "Output Log instead, so follow up with get_output_log. quit/exit/crash/py are rejected. "
+                "To change game speed use set_time_dilation (slomo does not take effect)."
             ),
             inputSchema={
                 "type": "object",
@@ -312,6 +313,22 @@ def get_tools() -> list[Tool]:
                     "world": {"type": "string", "enum": ["auto", "pie", "editor"], "description": "Target world (default auto: PIE if running, else editor)"}
                 },
                 "required": ["command"]
+            }
+        ),
+        Tool(
+            name="set_time_dilation",
+            description=(
+                "Set the global game speed of the running PIE session (WorldSettings.TimeDilation): 1.0 normal, "
+                "0.5 half speed, 0.1 slow motion. Requires start_pie. Returns the applied time_dilation, which is "
+                "clamped to the world's MinGlobalTimeDilation/MaxGlobalTimeDilation (clamped=true when that happens). "
+                "Reset to 1.0 when done."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "value": {"type": "number", "description": "Time dilation, >= 0 (1.0 = normal speed)"}
+                },
+                "required": ["value"]
             }
         ),
         Tool(
@@ -401,13 +418,15 @@ def get_tools() -> list[Tool]:
             name="take_screenshot",
             description=(
                 "Capture the PIE game view (or the editor viewport) and return it as an image, also saved as a PNG "
-                "under <Project>/Saved/MCP/Screenshots. Use it to check what the player sees (UI, visual glitches) "
-                "and to attach evidence to bug reports. The editor window must be visible, not minimised."
+                "under <Project>/Saved/MCP/Screenshots. The PIE capture includes UMG widgets and HUD, and works for "
+                "embedded PIE, New Editor Window and Standalone Game. Use it to check what the player sees (UI, visual "
+                "glitches) and to attach evidence to bug reports. The game window must be visible, not minimised."
             ),
             inputSchema={
                 "type": "object",
                 "properties": {
                     "target": {"type": "string", "enum": ["auto", "pie", "editor"], "description": "auto (default): PIE if running, else the editor viewport"},
+                    "pie_instance": {"type": "integer", "description": "Which PIE session to capture when several run (multiplayer clients), 0-based (default 0 = primary)"},
                     "max_width": {"type": "integer", "description": "Downscale to at most this width (default 960, 0 = full size)"},
                     "label": {"type": "string", "description": "Text added to the file name (letters, digits, - and _)"}
                 }
@@ -486,6 +505,7 @@ TOOL_HANDLERS = {
     "get_pie_status": "get_pie_status",
     "get_output_log": "get_output_log",
     "execute_console_command": "execute_console_command",
+    "set_time_dilation": "set_time_dilation",
     "call_actor_function": "call_actor_function",
     "inject_input": "inject_input",
     "check_condition": "check_condition",

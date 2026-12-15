@@ -17,6 +17,7 @@
 #include "Actions/AutomationActions.h"
 #include "Actions/PerformanceActions.h"
 #include "Actions/OptimizationActions.h"
+#include "Actions/CollisionAnalyzerActions.h"
 #include "MCPLogCapture.h"
 #include "Actions/NodeActions.h"
 #include "Actions/StructNodeActions.h"
@@ -137,6 +138,7 @@ void UMCPBridge::RegisterActions()
 	ActionHandlers.Add(TEXT("get_pie_status"), MakeShared<FGetPIEStatusAction>());
 	ActionHandlers.Add(TEXT("get_output_log"), MakeShared<FGetOutputLogAction>());
 	ActionHandlers.Add(TEXT("execute_console_command"), MakeShared<FExecuteConsoleCommandAction>());
+	ActionHandlers.Add(TEXT("set_time_dilation"), MakeShared<FSetTimeDilationAction>());
 	ActionHandlers.Add(TEXT("call_actor_function"), MakeShared<FCallActorFunctionAction>());
 	ActionHandlers.Add(TEXT("inject_input"), MakeShared<FInjectInputAction>());
 	ActionHandlers.Add(TEXT("check_condition"), MakeShared<FCheckConditionAction>());
@@ -156,6 +158,13 @@ void UMCPBridge::RegisterActions()
 	ActionHandlers.Add(TEXT("set_project_config"), MakeShared<FSetProjectConfigAction>());
 	ActionHandlers.Add(TEXT("manage_level_streaming"), MakeShared<FManageLevelStreamingAction>());
 	ActionHandlers.Add(TEXT("build_level"), MakeShared<FBuildLevelAction>());
+
+	// Collision Analyzer (UE 4.27 editor only; read-only access to recorded queries)
+#if MCP_WITH_COLLISION_ANALYZER
+	ActionHandlers.Add(TEXT("get_collision_analyzer_status"), MakeShared<FGetCollisionAnalyzerStatusAction>());
+	ActionHandlers.Add(TEXT("query_collision_analyzer"), MakeShared<FQueryCollisionAnalyzerAction>());
+	ActionHandlers.Add(TEXT("open_collision_analyzer"), MakeShared<FOpenCollisionAnalyzerAction>());
+#endif
 
 	// =========================================================================
 	// Node Actions - Graph Operations
@@ -199,6 +208,7 @@ void UMCPBridge::RegisterActions()
 	ActionHandlers.Add(TEXT("add_blueprint_get_subsystem_node"), MakeShared<FAddBlueprintGetSubsystemNodeAction>());
 	ActionHandlers.Add(TEXT("add_switch_string_case"), MakeShared<FAddSwitchStringCaseAction>());
 	ActionHandlers.Add(TEXT("add_return_node"), MakeShared<FAddReturnNodeAction>());
+	ActionHandlers.Add(TEXT("add_select_node"), MakeShared<FAddSelectNodeAction>());
 
 	// =========================================================================
 	// Node Actions - Blueprint Function Graph

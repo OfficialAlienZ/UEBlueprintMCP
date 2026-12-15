@@ -55,3 +55,30 @@ protected:
 	virtual bool Validate(const TSharedPtr<FJsonObject>& Params, FMCPEditorContext& Context, FString& OutError) override;
 	virtual FString GetActionName() const override { return TEXT("add_return_node"); }
 };
+
+
+/**
+ * FAddSelectNodeAction
+ *
+ * Add a Select node (K2Node_Select, the ternary / switch-like value picker). Its output is the option
+ * pin chosen by the index pin. Wire the index and option values with connect_blueprint_nodes or
+ * set_node_pin_default.
+ *
+ * Parameters:
+ *   - blueprint_name: Target Blueprint
+ *   - graph_name (optional): Graph name (defaults to event graph)
+ *   - num_options (optional, 2-32, default 2): Number of integer-indexed option pins. Not allowed with enum_name
+ *   - enum_name (optional): Enum to switch on. The index becomes this enum and there is one option per entry
+ *   - node_position (optional)
+ *
+ * Returns node_id, index_pin, option_pins (in order), output_pin and index_type ("int" or the enum name).
+ */
+class UEBLUEPRINTMCP_API FAddSelectNodeAction : public FBlueprintNodeAction
+{
+public:
+	virtual TSharedPtr<FJsonObject> ExecuteInternal(const TSharedPtr<FJsonObject>& Params, FMCPEditorContext& Context) override;
+
+protected:
+	virtual bool Validate(const TSharedPtr<FJsonObject>& Params, FMCPEditorContext& Context, FString& OutError) override;
+	virtual FString GetActionName() const override { return TEXT("add_select_node"); }
+};

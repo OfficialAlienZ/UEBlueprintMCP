@@ -18,6 +18,7 @@ UEBlueprintMCP/
 │   │       ├── docs.py              # check_docs_freshness (doc vs asset timestamps, UTC)
 │   │       ├── performance.py       # Profiling / audit / optimization tools (composites over the engine profilers)
 │   │       ├── perf_analysis.py     # Pure helpers: CSV Profiler analysis, profilegpu parsing (unit-testable)
+│   │       ├── collision.py         # Collision Analyzer tools (read-only: recorded queries and hits)
 │           ├── nodes.py             # Graph nodes (events, functions, variables)
 │           ├── project.py           # Enhanced Input assets
 │           ├── umg.py               # Widget Blueprints
@@ -49,6 +50,7 @@ UEBlueprintMCP/
 │       │       ├── ObserveActions.h     # check_condition (one-shot PIE assertions), take_screenshot
 │       │       ├── AutomationActions.h  # list/run/get results of Automation Framework tests (async runner on a core ticker)
 │       │       ├── PerformanceActions.h # get_performance_stats, audit_assets, audit_level (read-only)
+│       │       ├── CollisionAnalyzerActions.h # Collision Analyzer: recorded queries and hits (read-only, UE 4.27 editor)
 │       │       ├── OptimizationActions.h # optimize_static_mesh, optimize_texture, set_project_config (Default*.ini), manage_level_streaming, build_level
 │       │       ├── NodeActions.h
 │       │       ├── ProjectActions.h
@@ -78,6 +80,7 @@ UEBlueprintMCP/
 │               ├── ObserveActions.cpp
 │               ├── AutomationActions.cpp
 │               ├── PerformanceActions.cpp      # get_performance_stats, audit_assets
+│               ├── CollisionAnalyzerActions.cpp # Collision Analyzer (UE 4.27 editor only)
 │               ├── LevelAuditActions.cpp       # audit_level
 │               ├── OptimizationActions.cpp     # optimize_static_mesh, optimize_texture
 │               ├── ConfigAndLevelActions.cpp   # set_project_config, manage_level_streaming, build_level

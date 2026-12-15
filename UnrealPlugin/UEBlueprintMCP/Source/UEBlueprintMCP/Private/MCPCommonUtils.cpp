@@ -499,7 +499,10 @@ TSharedPtr<FJsonObject> FMCPCommonUtils::NodeToJson(UEdGraphNode* Node, bool bIn
 	{
 		NodeObj->SetStringField(TEXT("node_comment"), Node->NodeComment);
 	}
-	if (Node->GetDesiredEnabledState() != ENodeEnabledState::Enabled)
+	// DevelopmentOnly (e.g. Print String) is not disabled: it runs in development builds.
+	const ENodeEnabledState EnabledState = Node->GetDesiredEnabledState();
+	NodeObj->SetStringField(TEXT("enabled_state"), LexToString(EnabledState));
+	if (EnabledState == ENodeEnabledState::Disabled)
 	{
 		NodeObj->SetBoolField(TEXT("is_disabled"), true);
 	}

@@ -8,6 +8,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/WorldSettings.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/OutputDevice.h"
 
@@ -391,3 +392,47 @@ TSharedPtr<FJsonObject> FExecuteConsoleCommandAction::ExecuteInternal(const TSha
 	Result->SetStringField(TEXT("output"), Output.Text);
 	return CreateSuccessResponse(Result);
 }
+
+// ============================================================================
+// FSetTimeDilationAction
+// ============================================================================
+
+bool FSetTimeDilationAction::Validate(const TSharedPtr<FJsonObject>& Params, FMCPEditorContext& Context, FString& OutError)
+{
+	if (!Params->HasTypedField<EJson::Number>(TEXT("value")))
+	{
+		OutError = TEXT("Missing required number parameter 'value' (time dilation, 1.0 = normal speed).");
+		return false;
+	}
+	if (Params->GetNumberField(TEXT("value")) < 0.0)
+	{
+		OutError = TEXT("'value' must be >= 0.");
+		return false;
+	}
+	if (!FMCPPIE::IsRunning())
+	{
+		OutError = TEXT("No PIE session is running. Call start_pie first.");
+		return false;
+	}
+	return true;
+}
+
+TSharedPtr<FJsonObject> FSetTimeDilationAction::ExecuteInternal(const TSharedPtr<FJsonObject>& Params, FMCPEditorContext& Context)
+{
+	UWorld* World = GEditor ? GEditor->PlayWorld : nullptr;
+	AWorldSettings* Settings = World ? World->GetWorldSettings(false, false) : nullptr;
+	if (!Settings)
+	{
+		return CreateErrorResponse(TEXT("The PIE world has no WorldSettings."), TEXT("not_found"));
+	}
+
+	const float Requested = static_cast<float>(Params->GetNumberField(TEXT("value")));
+	const float Applied = Settings->SetTimeDilation(Requested);
+
+	TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
+	Result->SetNumberField(TEXT("requested"), Requested);
+	Result->SetNumberField(TEXT("time_dilation"), Applied);
+	Result->SetBoolField(TEXT("clamped"), !FMath::IsNearlyEqual(Requested, Applied));
+	return CreateSuccessResponse(Result);
+}
+

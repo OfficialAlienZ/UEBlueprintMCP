@@ -15,8 +15,9 @@
 // FSetTextBlockBindingAction
 //
 // Creates the same Designer binding as the "Bind" dropdown in the Details panel:
-// a pure function on the Widget Blueprint (signature taken from the widget's
-// <Property>Delegate) plus an FDelegateEditorBinding entry. No member variable is created.
+// either a pure function on the Widget Blueprint (signature taken from the widget's
+// <Property>Delegate), or a direct property binding to a Widget Blueprint variable (source_property).
+// Both add an FDelegateEditorBinding entry. No member variable is created.
 // =============================================================================
 
 bool FSetTextBlockBindingAction::Validate(const TSharedPtr<FJsonObject>& Params, FMCPEditorContext& Context, FString& OutError)
@@ -45,6 +46,7 @@ TSharedPtr<FJsonObject> FSetTextBlockBindingAction::ExecuteInternal(const TShare
 	{
 		FunctionName = GetOptionalString(Params, TEXT("binding_property"));
 	}
+	const FString SourceProperty = GetOptionalString(Params, TEXT("source_property"));
 	const bool bRemove = GetOptionalBool(Params, TEXT("remove"), false);
 
 	UWidgetBlueprint* WidgetBlueprint = FindWidgetBlueprintByName(BlueprintName);
@@ -94,6 +96,50 @@ TSharedPtr<FJsonObject> FSetTextBlockBindingAction::ExecuteInternal(const TShare
 		Removed->SetStringField(TEXT("property"), PropertyName);
 		Removed->SetBoolField(TEXT("removed"), true);
 		return CreateSuccessResponse(Removed);
+	}
+
+	if (!SourceProperty.IsEmpty())
+	{
+		if (!FunctionName.IsEmpty())
+		{
+			return CreateErrorResponse(TEXT("Use either 'function_name' or 'source_property', not both"), TEXT("validation_failed"));
+		}
+
+		// Direct property binding: the Designer reads the variable itself, no function is generated.
+		// Compile first so a variable added in this session is present on the skeleton class.
+		FKismetEditorUtilities::CompileBlueprint(WidgetBlueprint);
+		FProperty* SourceProp = WidgetBlueprint->SkeletonGeneratedClass
+			? FindFProperty<FProperty>(WidgetBlueprint->SkeletonGeneratedClass, FName(*SourceProperty))
+			: nullptr;
+		if (!SourceProp)
+		{
+			return CreateErrorResponse(FString::Printf(TEXT("Variable '%s' not found on Widget Blueprint '%s'. Create it with add_blueprint_variable first."), *SourceProperty, *BlueprintName), TEXT("not_found"));
+		}
+		FProperty* ReturnProp = DelegateProp->SignatureFunction->GetReturnProperty();
+		if (!ReturnProp || !SourceProp->SameType(ReturnProp))
+		{
+			return CreateErrorResponse(FString::Printf(TEXT("Variable '%s' type does not match the type of %s.%s"), *SourceProperty, *Widget->GetClass()->GetName(), *PropertyName), TEXT("validation_failed"));
+		}
+
+		WidgetBlueprint->Modify();
+		TArray<FFieldVariant> SourceChain;
+		SourceChain.Add(FFieldVariant(SourceProp));
+		Binding.SourcePath = FEditorPropertyPath(SourceChain);
+		Binding.SourceProperty = SourceProp->GetFName();
+		Binding.Kind = EBindingKind::Property;
+
+		WidgetBlueprint->Bindings.Remove(Binding);
+		WidgetBlueprint->Bindings.AddUnique(Binding);
+
+		FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(WidgetBlueprint);
+		FKismetEditorUtilities::CompileBlueprint(WidgetBlueprint);
+
+		TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
+		Result->SetStringField(TEXT("widget"), WidgetName);
+		Result->SetStringField(TEXT("property"), PropertyName);
+		Result->SetStringField(TEXT("kind"), TEXT("Property"));
+		Result->SetStringField(TEXT("source_property"), SourceProperty);
+		return CreateSuccessResponse(Result);
 	}
 
 	WidgetBlueprint->Modify();
