@@ -10,6 +10,13 @@ class UWidgetBlueprint;
 /** Resolve a Widget Blueprint by name or path (/Game/UI, /Game/Widgets, /Game, or a full /Game/... path). */
 UEBLUEPRINTMCP_API UWidgetBlueprint* FindWidgetBlueprintByName(const FString& BlueprintName);
 
+class UPanelWidget;
+class UPanelSlot;
+
+UPanelWidget* ResolveParentPanel(UWidgetBlueprint* WidgetBlueprint, const FString& ParentName, FString& OutError);
+void ApplyCanvasSlotLayout(UPanelSlot* Slot, const TSharedPtr<FJsonObject>& Params);
+void CompileAndSaveWidgetBlueprint(UWidgetBlueprint* WidgetBlueprint);
+
 /**
  * Create a UMG Widget Blueprint
  */

@@ -62,6 +62,8 @@ public class UEBlueprintMCP : ModuleRules
 			"Sockets",
 			"UMG",
 			"UMGEditor",
+			"MovieScene",         // For UWidgetAnimation tracks and keys (create_widget_animation)
+			"MovieSceneTracks",
 			"EditorScriptingUtilities",
 			"AssetTools",
 			"MaterialEditor",     // For UMaterialEditingLibrary and material expression manipulation

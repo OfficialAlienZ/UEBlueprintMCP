@@ -110,11 +110,27 @@ Follow `docs/OPTIMIZE.md` (measure -> classify bottleneck -> audit -> fix -> re-
 
 ### Pin & Connection Management
 - `add_image_to_widget` / `duplicate_widget` / `rename_widget` / `remove_widget` - Widget Blueprint tree edits. `rename_widget`: `widget_name`, `target_widget`, `new_name` (sets name and designer label). `add_image_to_widget`: `image_name`, `parent_widget` (default root), `brush_path` (Texture2D/Material), `color`, `position`, `size`. `duplicate_widget`: `source_widget`, `new_name`, optional `parent_widget`/`position`/`size`; copies properties and slot layout, leaf widgets only. `remove_widget`: `target_widget` plus descendants (not the root); graph nodes referencing it will fail to compile. `create_umg_widget_blueprint` accepts `duplicate_from` to copy an existing Widget Blueprint (use `path` for the destination folder). Tick "Is Variable" afterwards with `set_component_property`.
+- UMG layout and animation: `check_widget_overlap` (read-only overlap report for Canvas children), `reparent_widget` (`target_widget`, `new_parent`; keeps children), `reorder_widget_children` (index, or before/after a sibling), `apply_widget_layout` (`entries` of `{target_widget, position?, size?}`, validated then applied in one compile). `remove_widget` takes `confirm_delete`: `false` returns a preview (`would_remove`) and changes nothing. `create_widget_animation`: `animation_name`, `length` (seconds), `tracks` of `{target_widget, property, keys: [{time, value}]}` for float properties (untested in a live editor). `widget_name` may be omitted on widget tools to reuse the last Widget Blueprint used in the session.
+- `build_widget_from_spec` (`widget_name`, `widgets`): builds a whole widget tree in one call from an ordered list of nodes `{name, type, parent?, text?, font_size?, justify?, color?, brush_path?, content_padding?, padding?, horizontal_align?, vertical_align?, position?, size?}`. Types: VerticalBox, HorizontalBox, Overlay, CanvasPanel, Border, Button, TextBlock, Image. Use it for layouts drafted as an HTML/CSS or other mockup: convert the mockup to this spec, then call it once. The spec is validated before anything is created, and the Blueprint compiles once at the end. Options that do not fit the node's type or parent are rejected. Static styling only; add logic with the event and binding tools afterwards (untested in a live editor).
+- `localize_widget_text` (`widget_name`, optional `namespace`, `overwrite`): converts the non-empty TextBlock texts of a Widget Blueprint into localized FText (key = TextBlock name, namespace = Widget Blueprint name by default). Texts that already have a key are skipped unless `overwrite` is true. Run it before the Localization pipeline below.
 - `connect_blueprint_nodes` - Wire two nodes together (source_node_id, source_pin, target_node_id, target_pin); supports `graph_name`. Pass `connections` (array of those four fields) to wire many pins in ONE call: preferred over repeated calls, especially on Widget Blueprints. A partial failure reports how many were applied and which indices failed.
 - `disconnect_blueprint_nodes` - Remove a single wire (source_node_id, source_pin, target_node_id, target_pin; same direction as connect); supports `graph_name`. Pass `connections` (array of those four fields) to remove many wires in one call. An unlinked pair is reported as an error.
 - `set_node_pin_default` - Set default value; handles object pins by loading assets with StaticLoadObject
 
+### Localization (translation pipeline, Python-side)
+
+Runs the engine's GatherText commandlet headless. Requires the project to be closed in the editor, because commandlets cannot open a locked project. Unverified in a live run (see the next item).
+
+- `setup_localization` (`target`=Game, `native_culture`=en, `cultures`): writes `Config/Localization/<target>.ini`. Target `Game` matches the runtime path `Content/Localization/Game`, so the translations load in PIE and packaged builds.
+- `run_localization` (`target`): gathers text from Content, imports the PO files, compiles `<target>.locres` per culture, and re-exports the PO files under `Content/Localization/<target>/<culture>/<target>.po`. Save open assets first. Takes minutes on big projects.
+- `get_translation_status` (`target`): total, translated, untranslated and fuzzy counts per culture.
+- `get_untranslated_texts` (`target`, `culture`, `limit`=200): entries with `id` (the PO msgctxt identity) and `source`.
+- `set_translations` (`target`, `culture`, `translations`: id -> translated text): writes msgstr and clears the fuzzy flag. Then run `run_localization` to compile.
+
+Workflow: `setup_localization` -> `localize_widget_text` / save the project -> close the editor -> `run_localization` -> `get_untranslated_texts` for each culture -> translate -> `set_translations` -> `run_localization` again. The optional `project_file` and `engine_dir` arguments let these tools run without a connected editor. Culture choice at runtime follows the project's `DefaultCulture` (`BaseGame.ini`) and `CulturesToStage` for packaged builds; change them with `set_project_config`.
+
 ### Event Dispatchers
+
 - `add_event_dispatcher` - Create multicast delegate with optional parameters
 - `call_event_dispatcher` - Create broadcast node
 - `bind_event_dispatcher` - Create bind node + matching custom event automatically
@@ -505,6 +521,10 @@ Dynamic values (change at runtime) use a Designer binding, not a variable plus p
 ## UMG Widget Event Binding
 
 The MCP `bind_widget_event` command creates a `UK2Node_ComponentBoundEvent` node in the widget's event graph. The widget component must be marked as a variable ("Is Variable" = true in designer) for the binding to resolve correctly.
+
+### Warning: UE4 Widget Blueprints sometimes do not refresh (editor bug)
+
+On UE 4.27, Widget Blueprint changes can stay invisible in the Designer or at runtime until the project is restarted. If a UMG change looks missing after a tool call, check the asset compiled and saved (`compile_blueprint`, `get_blueprint_info`) and restart the editor before concluding the tool failed.
 
 ### Warning: UE4 UMG single-child containers (editor bug)
 

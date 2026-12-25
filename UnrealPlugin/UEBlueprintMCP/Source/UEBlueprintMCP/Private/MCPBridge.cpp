@@ -24,6 +24,10 @@
 #include "Actions/FlowNodeActions.h"
 #include "Actions/ProjectActions.h"
 #include "Actions/UMGActions.h"
+#include "Actions/UMGLayoutActions.h"
+#include "Actions/UMGAnimationActions.h"
+#include "Actions/UMGSpecActions.h"
+#include "Actions/UMGLocalizationActions.h"
 #include "Actions/MaterialActions.h"
 #include "Actions/MaterialInspectionActions.h"
 #include "Engine/World.h"
@@ -260,6 +264,13 @@ void UMCPBridge::RegisterActions()
 	ActionHandlers.Add(TEXT("duplicate_widget"), MakeShared<FDuplicateWidgetAction>());
 	ActionHandlers.Add(TEXT("remove_widget"), MakeShared<FRemoveWidgetAction>());
 	ActionHandlers.Add(TEXT("rename_widget"), MakeShared<FRenameWidgetAction>());
+	ActionHandlers.Add(TEXT("check_widget_overlap"), MakeShared<FCheckWidgetOverlapAction>());
+	ActionHandlers.Add(TEXT("reparent_widget"), MakeShared<FReparentWidgetAction>());
+	ActionHandlers.Add(TEXT("reorder_widget_children"), MakeShared<FReorderWidgetChildrenAction>());
+	ActionHandlers.Add(TEXT("apply_widget_layout"), MakeShared<FApplyWidgetLayoutAction>());
+	ActionHandlers.Add(TEXT("create_widget_animation"), MakeShared<FCreateWidgetAnimationAction>());
+	ActionHandlers.Add(TEXT("build_widget_from_spec"), MakeShared<FBuildWidgetFromSpecAction>());
+	ActionHandlers.Add(TEXT("localize_widget_text"), MakeShared<FLocalizeWidgetTextAction>());
 	ActionHandlers.Add(TEXT("bind_widget_event"), MakeShared<FBindWidgetEventAction>());
 	ActionHandlers.Add(TEXT("add_widget_to_viewport"), MakeShared<FAddWidgetToViewportAction>());
 	ActionHandlers.Add(TEXT("set_text_block_binding"), MakeShared<FSetTextBlockBindingAction>());

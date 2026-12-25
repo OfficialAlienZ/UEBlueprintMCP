@@ -24,8 +24,8 @@ async def _send_command(command_type: str, params: dict | None = None) -> list[T
     return await asyncio.to_thread(_send_command_sync, command_type, params)
 
 
-def get_tools() -> list[Tool]:
-    """Get all UMG tools."""
+def _build_tools() -> list[Tool]:
+    """Build the UMG tool definitions."""
     return [
         Tool(
             name="create_umg_widget_blueprint",
@@ -143,14 +143,181 @@ def get_tools() -> list[Tool]:
         ),
         Tool(
             name="remove_widget",
-            description="Remove a widget and all its children from a Widget Blueprint (root cannot be removed). Graph nodes referencing removed widgets will cause compile errors.",
+            description="Remove a widget and all its children from a Widget Blueprint (root cannot be removed). Graph nodes referencing removed widgets will cause compile errors. Pass confirm_delete=false to preview what would be removed without changing anything.",
             inputSchema={
                 "type": "object",
                 "properties": {
                     "widget_name": {"type": "string", "description": "Name of the Widget Blueprint"},
-                    "target_widget": {"type": "string", "description": "Name of the widget to remove"}
+                    "target_widget": {"type": "string", "description": "Name of the widget to remove"},
+                    "confirm_delete": {"type": "boolean", "description": "Optional. Omit or true to remove. false = dry run: returns would_remove without changing the Blueprint"}
                 },
                 "required": ["widget_name", "target_widget"]
+            }
+        ),
+        Tool(
+            name="check_widget_overlap",
+            description="Read-only. Find sibling widgets whose canvas rectangles overlap inside a Canvas Panel. Scans every Canvas Panel, or only the children of parent_widget when given. Pairs with different anchors are skipped and counted in pairs_skipped_mixed_anchors.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "widget_name": {"type": "string", "description": "Name of the Widget Blueprint"},
+                    "parent_widget": {"type": "string", "description": "Optional. Only check the children of this panel"}
+                },
+                "required": ["widget_name"]
+            }
+        ),
+        Tool(
+            name="reparent_widget",
+            description="Move a widget into a different panel. Empty new_parent moves it to the root. Rejects moving the root, moving a widget into itself or its own descendants, and full containers. Compiles the Blueprint.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "widget_name": {"type": "string", "description": "Name of the Widget Blueprint"},
+                    "target_widget": {"type": "string", "description": "Widget to move"},
+                    "new_parent": {"type": "string", "description": "Destination panel. Empty or omitted = root"},
+                    "index": {"type": "integer", "description": "Optional. Child index in the new parent"},
+                    "position": {"type": "array", "items": {"type": "number"}, "description": "Optional. [X, Y] for Canvas Panel destinations"},
+                    "size": {"type": "array", "items": {"type": "number"}, "description": "Optional. [Width, Height] for Canvas Panel destinations"}
+                },
+                "required": ["widget_name", "target_widget"]
+            }
+        ),
+        Tool(
+            name="reorder_widget_children",
+            description="Change the child order of a widget within its parent (draw order for overlays). Provide exactly one of index, before_widget, or after_widget. Returns changed=false when the widget is already in place. Compiles the Blueprint.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "widget_name": {"type": "string", "description": "Name of the Widget Blueprint"},
+                    "target_widget": {"type": "string", "description": "Widget to reorder"},
+                    "index": {"type": "integer", "description": "Target child index"},
+                    "before_widget": {"type": "string", "description": "Place the widget directly before this sibling"},
+                    "after_widget": {"type": "string", "description": "Place the widget directly after this sibling"}
+                },
+                "required": ["widget_name", "target_widget"]
+            }
+        ),
+        Tool(
+            name="apply_widget_layout",
+            description="Set canvas position and/or size for several widgets in one call. entries is a list of {target_widget, position?, size?}. All entries are validated before any change is made, then the Blueprint is compiled once. Canvas Panel children only.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "widget_name": {"type": "string", "description": "Name of the Widget Blueprint"},
+                    "entries": {
+                        "type": "array",
+                        "description": "Layout changes to apply",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "target_widget": {"type": "string", "description": "Widget to change"},
+                                "position": {"type": "array", "items": {"type": "number"}, "description": "[X, Y]"},
+                                "size": {"type": "array", "items": {"type": "number"}, "description": "[Width, Height]"}
+                            },
+                            "required": ["target_widget"]
+                        }
+                    }
+                },
+                "required": ["widget_name", "entries"]
+            }
+        ),
+        Tool(
+            name="create_widget_animation",
+            description="Create a UMG widget animation with float property tracks and linear keyframes. Each track animates one float property (e.g. RenderOpacity, or a widget's own float UPROPERTY) of a widget in the Blueprint. Keys are {time (seconds, 0..length), value}. Fails if an animation with the same name already exists. Validation runs before any change, then the Blueprint is compiled and saved.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "widget_name": {"type": "string", "description": "Name of the Widget Blueprint"},
+                    "animation_name": {"type": "string", "description": "Name of the new animation"},
+                    "length": {"type": "number", "description": "Animation length in seconds (default 1.0)"},
+                    "tracks": {
+                        "type": "array",
+                        "description": "Property tracks to animate",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "target_widget": {"type": "string", "description": "Widget to animate (the root widget is allowed)"},
+                                "property": {"type": "string", "description": "Float property name, e.g. RenderOpacity"},
+                                "keys": {
+                                    "type": "array",
+                                    "description": "Keyframes for this property",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "time": {"type": "number", "description": "Time in seconds"},
+                                            "value": {"type": "number", "description": "Property value at this time"}
+                                        },
+                                        "required": ["time", "value"]
+                                    }
+                                }
+                            },
+                            "required": ["target_widget", "property", "keys"]
+                        }
+                    }
+                },
+                "required": ["widget_name", "animation_name", "tracks"]
+            }
+        ),
+        Tool(
+            name="build_widget_from_spec",
+            description=(
+                "Build a widget tree in one call from an ordered list of nodes (a declarative layout spec, e.g. converted from an HTML/CSS mockup). "
+                "Each node has a unique name, a type, and an optional parent (an existing widget, or a node listed earlier in the list; default: root). "
+                "Types: VerticalBox, HorizontalBox, Overlay, CanvasPanel, Border, Button, TextBlock, Image. "
+                "Options: text, font_size, justify (TextBlock/Button label); color [r,g,b(,a)] (TextBlock text, Image tint, Border brush, Button background); "
+                "brush_path (Image: Texture2D or Material asset); content_padding (Border); padding (number or [l,t,r,b]), horizontal_align, vertical_align "
+                "(children of VerticalBox, HorizontalBox, Overlay); position and size (children of CanvasPanel). "
+                "A Button with text gets a child TextBlock named '<name>_Label'. Border and Button hold one child. "
+                "Options that do not apply to the node's type or parent are rejected. The whole spec is validated before anything is created; "
+                "the Blueprint is compiled and saved once at the end."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "widget_name": {"type": "string", "description": "Name of the Widget Blueprint"},
+                    "widgets": {
+                        "type": "array",
+                        "description": "Widget nodes in creation order (a parent must appear before its children). Max 200.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": {"type": "string", "description": "Unique widget name"},
+                                "type": {"type": "string", "enum": ["VerticalBox", "HorizontalBox", "Overlay", "CanvasPanel", "Border", "Button", "TextBlock", "Image"]},
+                                "parent": {"type": "string", "description": "Parent widget name (existing or earlier in this list). Omit for the root."},
+                                "text": {"type": "string", "description": "Text for TextBlock, or label for Button"},
+                                "font_size": {"type": "number", "description": "Font size for TextBlock or Button label"},
+                                "justify": {"type": "string", "enum": ["left", "center", "right"]},
+                                "color": {"type": "array", "items": {"type": "number"}, "description": "[r, g, b] or [r, g, b, a], 0..1 linear"},
+                                "brush_path": {"type": "string", "description": "Image only: content path of a Texture2D or Material"},
+                                "content_padding": {"description": "Border only: number or [left, top, right, bottom]"},
+                                "padding": {"description": "Child of VerticalBox, HorizontalBox or Overlay: number or [left, top, right, bottom]"},
+                                "horizontal_align": {"type": "string", "enum": ["fill", "left", "center", "right"]},
+                                "vertical_align": {"type": "string", "enum": ["fill", "top", "center", "bottom"]},
+                                "position": {"type": "array", "items": {"type": "number"}, "description": "Child of CanvasPanel: [x, y]"},
+                                "size": {"type": "array", "items": {"type": "number"}, "description": "Child of CanvasPanel: [width, height]"}
+                            },
+                            "required": ["name", "type"]
+                        }
+                    }
+                },
+                "required": ["widget_name", "widgets"]
+            }
+        ),
+        Tool(
+            name="localize_widget_text",
+            description=(
+                "Give every literal TextBlock (including Button labels) in a Widget Blueprint a localization namespace and key, "
+                "so its text can be gathered and translated. Key = TextBlock name; namespace defaults to the Widget Blueprint name. "
+                "TextBlocks that already have a key are skipped unless overwrite is true. Returns localized and skipped lists."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "widget_name": {"type": "string", "description": "Name of the Widget Blueprint"},
+                    "namespace": {"type": "string", "description": "Localization namespace (default: Widget Blueprint name)"},
+                    "overwrite": {"type": "boolean", "description": "Re-key TextBlocks that already have a localization key (default: false)"}
+                },
+                "required": ["widget_name"]
             }
         ),
         Tool(
@@ -204,6 +371,24 @@ def get_tools() -> list[Tool]:
     ]
 
 
+# Widget Blueprint used by the last successful UMG call in this server process.
+# Fills in widget_name for widget-scoped tools that omit it. create_umg_widget_blueprint always needs it explicitly.
+_NO_WIDGET_DEFAULT = {"create_umg_widget_blueprint"}
+_last_widget_name: str | None = None
+_WIDGET_DEFAULT_NOTE = " widget_name may be omitted to use the last Widget Blueprint used in this session."
+_WIDGET_SCOPED_TOOLS = {t.name for t in _build_tools() if "widget_name" in t.inputSchema.get("properties", {})}
+
+
+def get_tools() -> list[Tool]:
+    """Get all UMG tools."""
+    tools = _build_tools()
+    for tool in tools:
+        if tool.name in _WIDGET_SCOPED_TOOLS and tool.name not in _NO_WIDGET_DEFAULT:
+            tool.inputSchema["required"] = [r for r in tool.inputSchema.get("required", []) if r != "widget_name"]
+            tool.description += _WIDGET_DEFAULT_NOTE
+    return tools
+
+
 TOOL_HANDLERS = {
     "create_umg_widget_blueprint": "create_umg_widget_blueprint",
     "add_text_block_to_widget": "add_text_block_to_widget",
@@ -213,6 +398,13 @@ TOOL_HANDLERS = {
     "duplicate_widget": "duplicate_widget",
     "remove_widget": "remove_widget",
     "rename_widget": "rename_widget",
+    "check_widget_overlap": "check_widget_overlap",
+    "reparent_widget": "reparent_widget",
+    "reorder_widget_children": "reorder_widget_children",
+    "apply_widget_layout": "apply_widget_layout",
+    "create_widget_animation": "create_widget_animation",
+    "build_widget_from_spec": "build_widget_from_spec",
+    "localize_widget_text": "localize_widget_text",
     "bind_widget_event": "bind_widget_event",
     "add_widget_to_viewport": "add_widget_to_viewport",
     "set_text_block_binding": "set_text_block_binding",
@@ -221,8 +413,24 @@ TOOL_HANDLERS = {
 
 async def handle_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
     """Handle a UMG tool call."""
+    global _last_widget_name
     command_type = TOOL_HANDLERS.get(name)
     if not command_type:
         return [TextContent(type="text", text=f'{{"success": false, "error": "Unknown tool: {name}"}}')]
 
-    return await _send_command(command_type, arguments if arguments else None)
+    params = dict(arguments or {})
+    if name in _WIDGET_SCOPED_TOOLS and name not in _NO_WIDGET_DEFAULT and not params.get("widget_name") and _last_widget_name:
+        params["widget_name"] = _last_widget_name
+
+    response = await _send_command(command_type, params or None)
+    if name in _WIDGET_SCOPED_TOOLS and params.get("widget_name") and _is_success(response):
+        _last_widget_name = params["widget_name"]
+    return response
+
+
+def _is_success(response: list[TextContent]) -> bool:
+    """True when the bridge response reports success."""
+    try:
+        return bool(json.loads(response[0].text).get("success"))
+    except (ValueError, IndexError, AttributeError):
+        return False

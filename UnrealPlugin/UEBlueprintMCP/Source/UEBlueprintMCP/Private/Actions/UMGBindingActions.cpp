@@ -15,9 +15,8 @@
 // FSetTextBlockBindingAction
 //
 // Creates the same Designer binding as the "Bind" dropdown in the Details panel:
-// either a pure function on the Widget Blueprint (signature taken from the widget's
-// <Property>Delegate), or a direct property binding to a Widget Blueprint variable (source_property).
-// Both add an FDelegateEditorBinding entry. No member variable is created.
+// a pure function on the Widget Blueprint (signature taken from the widget's
+// <Property>Delegate) plus an FDelegateEditorBinding entry. No member variable is created.
 // =============================================================================
 
 bool FSetTextBlockBindingAction::Validate(const TSharedPtr<FJsonObject>& Params, FMCPEditorContext& Context, FString& OutError)

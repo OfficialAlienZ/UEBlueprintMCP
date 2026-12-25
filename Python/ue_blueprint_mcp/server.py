@@ -15,7 +15,7 @@ from mcp.types import Tool, TextContent, ImageContent
 from .connection import get_connection, PersistentUnrealConnection, CommandResult
 
 # Import tool modules
-from .tools import blueprint, editor, nodes, project, umg, materials, docs, performance, collision
+from .tools import blueprint, editor, nodes, project, umg, materials, docs, performance, collision, localization
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +83,7 @@ async def list_tools() -> list[Tool]:
     tools.extend(docs.get_tools())
     tools.extend(performance.get_tools())
     tools.extend(collision.get_tools())
+    tools.extend(localization.get_tools())
 
     return tools
 
@@ -126,6 +127,9 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent | 
 
     if name in collision.TOOL_HANDLERS:
         return await collision.handle_tool(name, arguments)
+
+    if name in localization.TOOL_HANDLERS:
+        return await localization.handle_tool(name, arguments)
 
     return [TextContent(type="text", text=f'{{"success": false, "error": "Unknown tool: {name}"}}')]
 

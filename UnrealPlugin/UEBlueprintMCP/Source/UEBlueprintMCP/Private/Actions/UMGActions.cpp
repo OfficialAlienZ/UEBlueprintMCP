@@ -380,7 +380,7 @@ TSharedPtr<FJsonObject> FAddButtonToWidgetAction::ExecuteInternal(const TSharedP
 // Shared helpers for widget-tree edits
 // =============================================================================
 
-static UPanelWidget* ResolveParentPanel(UWidgetBlueprint* WidgetBlueprint, const FString& ParentName, FString& OutError)
+UPanelWidget* ResolveParentPanel(UWidgetBlueprint* WidgetBlueprint, const FString& ParentName, FString& OutError)
 {
 	UWidget* ParentWidget = ParentName.IsEmpty()
 		? WidgetBlueprint->WidgetTree->RootWidget
@@ -407,7 +407,7 @@ static UPanelWidget* ResolveParentPanel(UWidgetBlueprint* WidgetBlueprint, const
 	return Panel;
 }
 
-static void ApplyCanvasSlotLayout(UPanelSlot* Slot, const TSharedPtr<FJsonObject>& Params)
+void ApplyCanvasSlotLayout(UPanelSlot* Slot, const TSharedPtr<FJsonObject>& Params)
 {
 	UCanvasPanelSlot* CanvasSlot = Cast<UCanvasPanelSlot>(Slot);
 	if (!CanvasSlot)
@@ -427,7 +427,7 @@ static void ApplyCanvasSlotLayout(UPanelSlot* Slot, const TSharedPtr<FJsonObject
 	}
 }
 
-static void CompileAndSaveWidgetBlueprint(UWidgetBlueprint* WidgetBlueprint)
+void CompileAndSaveWidgetBlueprint(UWidgetBlueprint* WidgetBlueprint)
 {
 	FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(WidgetBlueprint);
 	FKismetEditorUtilities::CompileBlueprint(WidgetBlueprint);
@@ -859,6 +859,16 @@ TSharedPtr<FJsonObject> FRemoveWidgetAction::ExecuteInternal(const TSharedPtr<FJ
 	for (UWidget* Widget : ToRemove)
 	{
 		RemovedNames.Add(MakeShared<FJsonValueString>(Widget->GetName()));
+	}
+
+	// confirm_delete=false is a preview: list what would be removed without changing the Blueprint
+	if (Params->HasField(TEXT("confirm_delete")) && !Params->GetBoolField(TEXT("confirm_delete")))
+	{
+		TSharedPtr<FJsonObject> PreviewObj = MakeShared<FJsonObject>();
+		PreviewObj->SetBoolField(TEXT("success"), true);
+		PreviewObj->SetBoolField(TEXT("dry_run"), true);
+		PreviewObj->SetArrayField(TEXT("would_remove"), RemovedNames);
+		return PreviewObj;
 	}
 
 	// Detach from the tree first, then move the removed widgets out so their names can be reused
