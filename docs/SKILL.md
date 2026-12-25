@@ -88,13 +88,13 @@ Follow `docs/OPTIMIZE.md` (measure -> classify bottleneck -> audit -> fix -> re-
 - `add_enhanced_input_action_node` - Enhanced Input events (Started/Triggered/Ongoing/Canceled/Completed pins + ActionValue)
 
 ### Function Nodes
-- `add_blueprint_function_node` - Call function on target (use StaticClass name for static functions)
+- `add_blueprint_function_node` - Call function on target (use class name for static functions, e.g. `GameplayStatics` for `GetGameInstance`, or a plugin class like `VaRestJsonObject`; full `/Script/Module.Class` paths also work). Static functions with a WorldContext pin get self wired automatically
 - `add_blueprint_self_reference` - Get reference to self
 - `add_blueprint_get_self_component_reference` - Get reference to owned component
 - `add_array_get_node` - Array GET (a copy) node; pins `TargetArray`, `Dimension` (index), `Output`. Connect `TargetArray` first so the element type propagates
 - `add_get_data_table_row_node` - Get Data Table Row (special node, not a function). `data_table` (+ optional `row_name`) types the `OutRow` pin; pins `execute`, `DataTable`, `RowName`, `then`, `RowNotFound`, `OutRow`
 - `add_struct_node` - Break (default) or Make Struct node (`mode`), for User Defined Structs (`S_Item`) or native structs (`/Script/Engine.HitResult`). Returns the pins; use the returned `name` values (GUID suffix) with `connect_blueprint_nodes`. Structs with native Break/Make (Vector, Transform) are rejected: use the function node
-- `add_blueprint_get_subsystem_node` - Get typed subsystem from PlayerController (K2Node_GetSubsystemFromPC)
+- `add_blueprint_get_subsystem_node` - Get a subsystem. Engine subsystems (`UEngineSubsystem`, e.g. `VaRestSubsystem`) use K2Node_GetEngineSubsystem; other subsystems use K2Node_GetSubsystemFromPC
 - `add_blueprint_cast_node` - Dynamic cast to Blueprint or Engine class (`graph_name` places it in a function graph; also supported by branch, self-reference and component-reference nodes)
 - `add_blueprint_branch_node` - If/Then/Else branch
 - `add_switch_string_case` - Add a case (`case_value`) to an existing Switch on String node (`node_id`). Returns `case_pin`; existing cases and wires are kept

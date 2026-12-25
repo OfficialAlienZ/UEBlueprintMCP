@@ -152,13 +152,29 @@ def get_tools() -> list[Tool]:
                 "type": "object",
                 "properties": {
                     "blueprint_name": {"type": "string", "description": "Name of the Blueprint"},
-                    "target": {"type": "string", "description": "Target object (component name or self)"},
+                    "target": {"type": "string", "description": "Target: 'self', a class name for static functions (e.g. 'GameplayStatics', 'VaRestJsonObject', or a full path like '/Script/VaRest.VaRestJsonObject'). Static WorldContext functions (e.g. GetGameInstance) get self wired automatically"},
                     "function_name": {"type": "string", "description": "Name of the function to call"},
                     "params": {"type": "string", "description": "Parameters as JSON string"},
                     "node_position": {"type": "string", "description": "[X, Y] position. Omit to auto-place (nodes added without it are laid out left to right and re-flowed when wired)"},
                     "graph_name": {"type": "string", "description": "Optional function graph name (defaults to event graph)"}
                 },
                 "required": ["blueprint_name", "target", "function_name"]
+            }
+        ),
+        Tool(
+            name="add_blueprint_get_subsystem_node",
+            description=(
+                "Add a Get Subsystem node to a Blueprint graph. Engine subsystems (UEngineSubsystem, e.g. VaRestSubsystem) "
+                "use Get Engine Subsystem; other subsystems use Get Subsystem from PlayerController."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "blueprint_name": {"type": "string", "description": "Name of the Blueprint"},
+                    "subsystem_class": {"type": "string", "description": "Subsystem class name (e.g. 'VaRestSubsystem') or full path (e.g. '/Script/VaRest.VaRestSubsystem')"},
+                    "node_position": {"type": "string", "description": "[X, Y] position. Omit to auto-place"}
+                },
+                "required": ["blueprint_name", "subsystem_class"]
             }
         ),
         Tool(
@@ -693,6 +709,7 @@ TOOL_HANDLERS = {
     "bind_event_dispatcher": "bind_event_dispatcher",
     # Functions
     "add_blueprint_function_node": "add_blueprint_function_node",
+    "add_blueprint_get_subsystem_node": "add_blueprint_get_subsystem_node",
     "create_blueprint_function": "create_blueprint_function",
     "delete_blueprint_function": "delete_blueprint_function",
     "call_blueprint_function": "call_blueprint_function",

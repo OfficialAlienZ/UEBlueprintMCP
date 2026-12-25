@@ -32,6 +32,7 @@
 #include "InputAction.h"
 #endif
 #include "K2Node_GetSubsystem.h"
+#include "Subsystems/EngineSubsystem.h"
 #include "K2Node_MacroInstance.h"
 #include "K2Node_GetArrayItem.h"
 #include "Kismet2/BlueprintEditorUtils.h"
@@ -1386,6 +1387,28 @@ TSharedPtr<FJsonObject> FSetNodePinDefaultAction::ExecuteInternal(const TSharedP
 // Function Nodes
 // ============================================================================
 
+// Resolves a class from a full path (/Script/Module.Class) or from its name in any loaded module, plugins included.
+// Accepts the name with or without the U prefix (UVaRestJsonObject or VaRestJsonObject).
+static UClass* Node_FindLoadedClass(const FString& ClassName)
+{
+	if (ClassName.StartsWith(TEXT("/Script/")))
+	{
+		return LoadClass<UObject>(nullptr, *ClassName);
+	}
+
+	const bool bHasUPrefix = ClassName.Len() > 1 && ClassName[0] == TEXT('U') && FChar::IsUpper(ClassName[1]);
+	const FString UnprefixedName = bHasUPrefix ? ClassName.Mid(1) : ClassName;
+	for (TObjectIterator<UClass> ClassIt; ClassIt; ++ClassIt)
+	{
+		const FString ObjectName = ClassIt->GetName();
+		if (ObjectName.Equals(ClassName, ESearchCase::IgnoreCase) || ObjectName.Equals(UnprefixedName, ESearchCase::IgnoreCase))
+		{
+			return *ClassIt;
+		}
+	}
+	return nullptr;
+}
+
 bool FAddBlueprintFunctionNodeAction::Validate(const TSharedPtr<FJsonObject>& Params, FMCPEditorContext& Context, FString& OutError)
 {
 	FString Target, FunctionName;
@@ -1455,6 +1478,12 @@ TSharedPtr<FJsonObject> FAddBlueprintFunctionNodeAction::ExecuteInternal(const T
 		}
 	}
 
+	// Full class path or a class name from any loaded module (plugins included)
+	if (!TargetClass && !Target.Equals(TEXT("self"), ESearchCase::IgnoreCase))
+	{
+		TargetClass = Node_FindLoadedClass(Target);
+	}
+
 	// Look for function in target class
 	if (TargetClass)
 	{
@@ -1492,6 +1521,23 @@ TSharedPtr<FJsonObject> FAddBlueprintFunctionNodeAction::ExecuteInternal(const T
 
 	MarkBlueprintModified(Blueprint, Context);
 	RegisterCreatedNode(FunctionNode, Context);
+
+	// Static functions with a WorldContext pin (e.g. Get Game Instance) resolve the world from an object: wire self.
+	FString WorldContextPinName;
+	if (Function->HasAnyFunctionFlags(FUNC_Static) && Function->GetStringMetaDataHierarchical(TEXT("WorldContext"), &WorldContextPinName))
+	{
+		UEdGraphPin* WorldContextPin = FunctionNode->FindPin(FName(*WorldContextPinName));
+		if (WorldContextPin && WorldContextPin->LinkedTo.Num() == 0)
+		{
+			UK2Node_Self* SelfNode = FMCPCommonUtils::CreateSelfReferenceNode(TargetGraph, FVector2D(FunctionNode->NodePosX - 250.0f, FunctionNode->NodePosY));
+			UEdGraphPin* SelfPin = SelfNode ? SelfNode->FindPin(UEdGraphSchema_K2::PN_Self) : nullptr;
+			if (SelfPin && TargetGraph->GetSchema()->TryCreateConnection(SelfPin, WorldContextPin))
+			{
+				SelfNode->PinConnectionListChanged(SelfPin);
+				FunctionNode->PinConnectionListChanged(WorldContextPin);
+			}
+		}
+	}
 
 	TSharedPtr<FJsonObject> ResultData = MakeShared<FJsonObject>();
 	ResultData->SetStringField(TEXT("node_id"), FunctionNode->NodeGuid.ToString());
@@ -1710,17 +1756,15 @@ TSharedPtr<FJsonObject> FAddBlueprintGetSubsystemNodeAction::ExecuteInternal(con
 	UBlueprint* Blueprint = GetTargetBlueprint(Params, Context);
 	UEdGraph* EventGraph = FMCPCommonUtils::FindOrCreateEventGraph(Blueprint);
 
-	// Find the subsystem class
+	// Find the subsystem class. Full paths and short names from any loaded module (plugins included) are accepted.
 	UClass* FoundClass = nullptr;
-
-	// Try to load the class directly (for paths like /Script/EnhancedInput.EnhancedInputLocalPlayerSubsystem)
 	if (SubsystemClassName.StartsWith(TEXT("/Script/")))
 	{
 		FoundClass = LoadClass<USubsystem>(nullptr, *SubsystemClassName);
 	}
 	else
 	{
-		// Try common subsystem class names
+		// Try common subsystem class names first
 		static const FString ModulePaths[] = {
 			TEXT("/Script/EnhancedInput"),
 			TEXT("/Script/Engine"),
@@ -1733,6 +1777,15 @@ TSharedPtr<FJsonObject> FAddBlueprintGetSubsystemNodeAction::ExecuteInternal(con
 			FoundClass = LoadClass<USubsystem>(nullptr, *FullPath);
 			if (FoundClass) break;
 		}
+
+		if (!FoundClass)
+		{
+			UClass* Candidate = Node_FindLoadedClass(SubsystemClassName);
+			if (Candidate && Candidate->IsChildOf(USubsystem::StaticClass()))
+			{
+				FoundClass = Candidate;
+			}
+		}
 	}
 
 	if (!FoundClass)
@@ -1740,13 +1793,18 @@ TSharedPtr<FJsonObject> FAddBlueprintGetSubsystemNodeAction::ExecuteInternal(con
 		return CreateErrorResponse(FString::Printf(TEXT("Subsystem class not found: %s. Try full path like /Script/EnhancedInput.EnhancedInputLocalPlayerSubsystem"), *SubsystemClassName));
 	}
 
-	// Create the K2Node_GetSubsystemFromPC node (gets subsystem from PlayerController).
-	// The class is not exported from BlueprintGraph on UE4, so it is looked up by name and
-	// initialised through its exported base class UK2Node_GetSubsystem.
-	UClass* SubsystemNodeClass = FindObject<UClass>(nullptr, TEXT("/Script/BlueprintGraph.K2Node_GetSubsystemFromPC"));
+	// Engine subsystems (UEngineSubsystem, e.g. VaRestSubsystem) use K2Node_GetEngineSubsystem.
+	// Everything else uses K2Node_GetSubsystemFromPC, which reads the subsystem from a PlayerController.
+	// These node classes are not exported from BlueprintGraph on UE4, so they are looked up by name and
+	// initialised through their exported base class UK2Node_GetSubsystem.
+	const bool bIsEngineSubsystem = FoundClass->IsChildOf(UEngineSubsystem::StaticClass());
+	const TCHAR* NodeClassPath = bIsEngineSubsystem
+		? TEXT("/Script/BlueprintGraph.K2Node_GetEngineSubsystem")
+		: TEXT("/Script/BlueprintGraph.K2Node_GetSubsystemFromPC");
+	UClass* SubsystemNodeClass = FindObject<UClass>(nullptr, NodeClassPath);
 	if (!SubsystemNodeClass)
 	{
-		return CreateErrorResponse(TEXT("K2Node_GetSubsystemFromPC class not found in this engine version"), TEXT("not_found"));
+		return CreateErrorResponse(FString::Printf(TEXT("%s class not found in this engine version"), NodeClassPath), TEXT("not_found"));
 	}
 
 	UK2Node_GetSubsystem* SubsystemNode = Cast<UK2Node_GetSubsystem>(FEdGraphSchemaAction_K2NewNode::CreateNode(
