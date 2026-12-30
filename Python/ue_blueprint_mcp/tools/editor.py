@@ -249,7 +249,9 @@ def get_tools() -> list[Tool]:
             name="start_pie",
             description=(
                 "Start a Play-In-Editor session. Returns immediately (state 'starting'); poll get_pie_status "
-                "until state is 'running'. Returns log_cursor, to pass as since_id to get_output_log to read "
+                "until state is 'running'. Refuses to start (validation_failed) while any loaded Blueprint has compile "
+                "errors, listing them, because PIE would otherwise open a blocking dialog: fix them with compile_blueprint first. "
+                "Returns log_cursor, to pass as since_id to get_output_log to read "
                 "only what the session logs. While PIE runs or starts, asset-modifying commands (spawn, "
                 "set property, compile, save...) are rejected with error_type 'pie_active'; call stop_pie first."
             ),

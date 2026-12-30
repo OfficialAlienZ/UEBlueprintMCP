@@ -482,99 +482,6 @@ namespace
 		}
 	}
 
-	/**
-	 * Column type name -> pin type. Primitives, math structs, enum or struct names.
-	 * "Array of X" / "X[]" makes an array column.
-	 */
-	bool DT_ParseColumnType(const FString& TypeArg, FEdGraphPinType& OutType, FString& OutError)
-	{
-		FString TypeName = TypeArg.TrimStartAndEnd();
-		bool bIsArray = false;
-		if (TypeName.StartsWith(TEXT("Array of "), ESearchCase::IgnoreCase))
-		{
-			bIsArray = true;
-			TypeName = TypeName.Mid(9).TrimStartAndEnd();
-		}
-		else if (TypeName.EndsWith(TEXT("[]")))
-		{
-			bIsArray = true;
-			TypeName = TypeName.LeftChop(2).TrimStartAndEnd();
-		}
-
-		OutType = FEdGraphPinType();
-		const auto Is = [&TypeName](const TCHAR* Value) { return TypeName.Equals(Value, ESearchCase::IgnoreCase); };
-		const auto SetStruct = [&OutType](UScriptStruct* Struct)
-		{
-			OutType.PinCategory = UEdGraphSchema_K2::PC_Struct;
-			OutType.PinSubCategoryObject = Struct;
-		};
-
-		if (Is(TEXT("Float")) || Is(TEXT("Double")) || Is(TEXT("Real")))
-		{
-			MCPCompat::SetRealPinType(OutType);
-		}
-		else if (Is(TEXT("Boolean")) || Is(TEXT("Bool")))
-		{
-			OutType.PinCategory = UEdGraphSchema_K2::PC_Boolean;
-		}
-		else if (Is(TEXT("Integer")) || Is(TEXT("Int")))
-		{
-			OutType.PinCategory = UEdGraphSchema_K2::PC_Int;
-		}
-		else if (Is(TEXT("Int64")))
-		{
-			OutType.PinCategory = UEdGraphSchema_K2::PC_Int64;
-		}
-		else if (Is(TEXT("String")))
-		{
-			OutType.PinCategory = UEdGraphSchema_K2::PC_String;
-		}
-		else if (Is(TEXT("Name")))
-		{
-			OutType.PinCategory = UEdGraphSchema_K2::PC_Name;
-		}
-		else if (Is(TEXT("Text")))
-		{
-			OutType.PinCategory = UEdGraphSchema_K2::PC_Text;
-		}
-		else if (Is(TEXT("Vector")))
-		{
-			SetStruct(TBaseStructure<FVector>::Get());
-		}
-		else if (Is(TEXT("Vector2D")))
-		{
-			SetStruct(TBaseStructure<FVector2D>::Get());
-		}
-		else if (Is(TEXT("Rotator")))
-		{
-			SetStruct(TBaseStructure<FRotator>::Get());
-		}
-		else if (Is(TEXT("Transform")))
-		{
-			SetStruct(TBaseStructure<FTransform>::Get());
-		}
-		else if (UEnum* Enum = FMCPInspectionUtils::FindEnum(TypeName))
-		{
-			OutType.PinCategory = UEdGraphSchema_K2::PC_Byte;
-			OutType.PinSubCategoryObject = Enum;
-		}
-		else if (UScriptStruct* Struct = FMCPInspectionUtils::FindStruct(TypeName))
-		{
-			SetStruct(Struct);
-		}
-		else
-		{
-			OutError = FString::Printf(TEXT("Unsupported column type '%s'. Supported: Boolean, Integer, Int64, Float, String, Name, Text, Vector, Vector2D, Rotator, Transform, an enum or struct name. Prefix 'Array of ' for arrays."), *TypeArg);
-			return false;
-		}
-
-		if (bIsArray)
-		{
-			OutType.ContainerType = EPinContainerType::Array;
-		}
-		return true;
-	}
-
 	bool DT_ParseColumns(const TArray<TSharedPtr<FJsonValue>>& Items, TArray<FDTColumn>& OutColumns, FString& OutError)
 	{
 		if (Items.Num() == 0)
@@ -610,7 +517,7 @@ namespace
 
 			FDTColumn Column;
 			Column.Name = ColumnName;
-			if (!DT_ParseColumnType(TypeName, Column.PinType, OutError))
+			if (!FMCPInspectionUtils::ParseMemberType(TypeName, Column.PinType, OutError))
 			{
 				return false;
 			}

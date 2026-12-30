@@ -19,6 +19,7 @@ UEBlueprintMCP/
 │   │       ├── performance.py       # Profiling / audit / optimization tools (composites over the engine profilers)
 │   │       ├── perf_analysis.py     # Pure helpers: CSV Profiler analysis, profilegpu parsing (unit-testable)
 │   │       ├── collision.py         # Collision Analyzer tools (read-only: recorded queries and hits)
+│   │       ├── e2e.py               # Monitor BPL logs for editor-launched standalone tests; optional packaged runner requires a game-side -bpltest driver
 │           ├── nodes.py             # Graph nodes (events, functions, variables)
 │           ├── project.py           # Enhanced Input assets
 │           ├── umg.py               # Widget Blueprints
@@ -31,7 +32,7 @@ UEBlueprintMCP/
 │       │   ├── MCPServer.h          # TCP server
 │       │   ├── MCPContext.h         # Stateful editor context
 │       │   ├── MCPCommonUtils.h     # Shared utilities
-│       │   ├── MCPInspectionUtils.h # Shared read-only introspection helpers (curves, properties, actors, widgets)
+│       │   ├── MCPInspectionUtils.h # Shared introspection helpers (curves, properties, actors, widgets) and member type parsing
 │       │   ├── MCPLogCapture.h      # Output Log ring buffer (FOutputDevice) for get_output_log
 │       │   ├── MCPNodeLayout.h      # Auto-placement of newly added graph nodes (overlap avoidance, wire flow)
 │       │   └── Actions/             # Action class headers
@@ -42,6 +43,7 @@ UEBlueprintMCP/
 │       │       ├── AIActions.h          # Behavior Tree / Blackboard introspection
 │       │       ├── AssetInspectionActions.h # Enum / Curve / Data Table introspection, get_asset_timestamps (asset file mtime, UTC)
 │       │       ├── DataTableActions.h   # create_data_table (new asset + row struct from columns), set_data_table_row (edit/add/delete rows)
+│       │       ├── UserStructActions.h   # edit_user_struct_members (add/rename/remove/retype/default members of a User Defined Struct)
 │       │       ├── SearchActions.h      # find_in_blueprints (global text search across Blueprint assets)
 │       │       ├── StructNodeActions.h  # add_struct_node (Break/Make Struct), add_get_data_table_row_node (special K2Nodes)
 │       │       ├── ObjectInspectionActions.h # get_object_properties (full UPROPERTY export), get_project_config (ini)
@@ -73,6 +75,7 @@ UEBlueprintMCP/
 │               ├── AIActions.cpp
 │               ├── AssetInspectionActions.cpp
 │               ├── DataTableActions.cpp
+│               ├── UserStructActions.cpp
 │               ├── SearchActions.cpp
 │               ├── ObjectInspectionActions.cpp
 │               ├── PIEActions.cpp
@@ -316,7 +319,7 @@ RegisterCreatedNode(Node, Context);
 After modifying the C++ plugin:
 
 1. Close Unreal Editor
-2. Build: `UnrealBuildTool.exe GravityGokuEditor Win64 Development -project="path/to/project.uproject"`
+2. Build: `UnrealBuildTool.exe YourGameEditor Win64 Development -project="path/to/project.uproject"`
 3. Launch Unreal Editor
 4. Reconnect MCP (`/mcp` in Claude Code)
 5. Test the modified command

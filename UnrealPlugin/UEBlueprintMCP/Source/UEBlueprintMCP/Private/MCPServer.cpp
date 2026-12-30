@@ -482,7 +482,10 @@ namespace
 			FScopeLock Lock(&Call->Lock);
 			if (Call->State == 2)
 			{
-				return;  // Caller already timed out; do not run a stale command.
+				// Caller already timed out; do not run a stale command. The promise must still be
+				// completed, or destroying it unset trips the engine's broken-promise check.
+				Call->Promise.SetValue(FString());
+				return;
 			}
 		}
 
@@ -500,6 +503,7 @@ namespace
 			FScopeLock Lock(&Call->Lock);
 			if (Call->State == 2)
 			{
+				Call->Promise.SetValue(FString());  // Cancelled while waiting for idle; see above.
 				return;
 			}
 			Call->State = 1;

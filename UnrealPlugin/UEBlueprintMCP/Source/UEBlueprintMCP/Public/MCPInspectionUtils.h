@@ -16,6 +16,7 @@ class UWidgetBlueprint;
 class FProperty;
 struct FRichCurve;
 struct FSimpleCurve;
+struct FEdGraphPinType;
 
 /**
  * Shared helpers for the read-only introspection actions
@@ -53,6 +54,16 @@ public:
 
 	/** Struct by User Defined Struct asset name/path (S_Item) or native name/path (Vector, FVector, /Script/Engine.HitResult). Null if not found. */
 	static UScriptStruct* FindStruct(const FString& NameOrPath);
+
+	/**
+	 * Type name -> pin type for Data Table columns and User Defined Struct members. Accepts Boolean, Integer, Int64,
+	 * Float, String, Name, Text, Vector, Vector2D, Rotator, Transform, an enum or a struct (short name or path).
+	 * "Array of X" or "X[]" makes an array. Set and Map are not accepted.
+	 */
+	static bool ParseMemberType(const FString& TypeArg, FEdGraphPinType& OutType, FString& OutError);
+
+	/** Pin type -> type name, the inverse of ParseMemberType for the supported types (e.g. "Array of Float"). */
+	static FString MemberTypeToString(const FEdGraphPinType& PinType);
 
 	/**
 	 * Value of a reflected property as JSON. Unlike the stock JSON converter this uses the names

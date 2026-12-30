@@ -142,6 +142,16 @@ namespace MCPCompat
 #endif
 	}
 
+	/** True if the pin type is the floating point type that SetRealPinType creates. */
+	inline bool IsRealPinType(const FEdGraphPinType& PinType)
+	{
+#if MCP_UE5
+		return PinType.PinCategory == UEdGraphSchema_K2::PC_Real && PinType.PinSubCategory == UEdGraphSchema_K2::PC_Double;
+#else
+		return PinType.PinCategory == UEdGraphSchema_K2::PC_Float;
+#endif
+	}
+
 	/** Asset registry: all assets of a given class. */
 	inline void GetAssetsByClass(IAssetRegistry& Registry, UClass* Class, TArray<FAssetData>& OutAssets)
 	{

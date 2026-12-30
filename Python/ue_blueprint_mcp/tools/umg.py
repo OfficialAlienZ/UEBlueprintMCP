@@ -113,6 +113,22 @@ def _build_tools() -> list[Tool]:
             }
         ),
         Tool(
+            name="add_user_widget_to_widget",
+            description="Embed another Widget Blueprint (user widget) as a child in a UMG Widget Blueprint's widget tree (root Canvas Panel by default, or inside parent_widget). Use this to place a reusable widget such as a picker or HUD element. The child must be compiled. Self or circular embedding is rejected.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "widget_name": {"type": "string", "description": "Name of the Widget Blueprint to add the child to"},
+                    "user_widget": {"type": "string", "description": "Name or path of the Widget Blueprint to embed, e.g. WBP_Picker or /Game/UI/WBP_Picker"},
+                    "child_name": {"type": "string", "description": "Name for the child widget inside the tree (default: the embedded Widget Blueprint's name)"},
+                    "parent_widget": {"type": "string", "description": "Name of an existing panel widget to add the child to (default: root)"},
+                    "position": {"type": "array", "items": {"type": "number"}, "description": "[X, Y] (Canvas Panel parents only)"},
+                    "size": {"type": "array", "items": {"type": "number"}, "description": "[Width, Height] (Canvas Panel parents only)"}
+                },
+                "required": ["widget_name", "user_widget"]
+            }
+        ),
+        Tool(
             name="duplicate_widget",
             description="Duplicate a leaf widget (Image, TextBlock, ProgressBar...) inside a Widget Blueprint, copying its properties and slot layout. Widgets with children are rejected.",
             inputSchema={
@@ -395,6 +411,7 @@ TOOL_HANDLERS = {
     "add_button_to_widget": "add_button_to_widget",
     "add_editable_text_box_to_widget": "add_editable_text_box_to_widget",
     "add_image_to_widget": "add_image_to_widget",
+    "add_user_widget_to_widget": "add_user_widget_to_widget",
     "duplicate_widget": "duplicate_widget",
     "remove_widget": "remove_widget",
     "rename_widget": "rename_widget",

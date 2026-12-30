@@ -8,6 +8,7 @@
 #include "Engine/Blueprint.h"
 #include "Engine/UserDefinedEnum.h"
 #include "Engine/UserDefinedStruct.h"
+#include "EdGraphSchema_K2.h"
 #include "GameFramework/Actor.h"
 #include "Components/ActorComponent.h"
 #include "Components/SceneComponent.h"
@@ -377,6 +378,179 @@ UScriptStruct* FMCPInspectionUtils::FindStruct(const FString& NameOrPath)
 		}
 	}
 	return nullptr;
+}
+
+bool FMCPInspectionUtils::ParseMemberType(const FString& TypeArg, FEdGraphPinType& OutType, FString& OutError)
+{
+	FString TypeName = TypeArg.TrimStartAndEnd();
+	bool bIsArray = false;
+	if (TypeName.StartsWith(TEXT("Array of "), ESearchCase::IgnoreCase))
+	{
+		bIsArray = true;
+		TypeName = TypeName.Mid(9).TrimStartAndEnd();
+	}
+	else if (TypeName.EndsWith(TEXT("[]")))
+	{
+		bIsArray = true;
+		TypeName = TypeName.LeftChop(2).TrimStartAndEnd();
+	}
+
+	OutType = FEdGraphPinType();
+	const auto Is = [&TypeName](const TCHAR* Value) { return TypeName.Equals(Value, ESearchCase::IgnoreCase); };
+	const auto SetStruct = [&OutType](UScriptStruct* Struct)
+	{
+		OutType.PinCategory = UEdGraphSchema_K2::PC_Struct;
+		OutType.PinSubCategoryObject = Struct;
+	};
+
+	if (Is(TEXT("Float")) || Is(TEXT("Double")) || Is(TEXT("Real")))
+	{
+		MCPCompat::SetRealPinType(OutType);
+	}
+	else if (Is(TEXT("Boolean")) || Is(TEXT("Bool")))
+	{
+		OutType.PinCategory = UEdGraphSchema_K2::PC_Boolean;
+	}
+	else if (Is(TEXT("Integer")) || Is(TEXT("Int")))
+	{
+		OutType.PinCategory = UEdGraphSchema_K2::PC_Int;
+	}
+	else if (Is(TEXT("Int64")))
+	{
+		OutType.PinCategory = UEdGraphSchema_K2::PC_Int64;
+	}
+	else if (Is(TEXT("String")))
+	{
+		OutType.PinCategory = UEdGraphSchema_K2::PC_String;
+	}
+	else if (Is(TEXT("Name")))
+	{
+		OutType.PinCategory = UEdGraphSchema_K2::PC_Name;
+	}
+	else if (Is(TEXT("Text")))
+	{
+		OutType.PinCategory = UEdGraphSchema_K2::PC_Text;
+	}
+	else if (Is(TEXT("Vector")))
+	{
+		SetStruct(TBaseStructure<FVector>::Get());
+	}
+	else if (Is(TEXT("Vector2D")))
+	{
+		SetStruct(TBaseStructure<FVector2D>::Get());
+	}
+	else if (Is(TEXT("Rotator")))
+	{
+		SetStruct(TBaseStructure<FRotator>::Get());
+	}
+	else if (Is(TEXT("Transform")))
+	{
+		SetStruct(TBaseStructure<FTransform>::Get());
+	}
+	else if (UEnum* Enum = FindEnum(TypeName))
+	{
+		OutType.PinCategory = UEdGraphSchema_K2::PC_Byte;
+		OutType.PinSubCategoryObject = Enum;
+	}
+	else if (UScriptStruct* Struct = FindStruct(TypeName))
+	{
+		SetStruct(Struct);
+	}
+	else
+	{
+		OutError = FString::Printf(TEXT("Unsupported type '%s'. Supported: Boolean, Integer, Int64, Float, String, Name, Text, Vector, Vector2D, Rotator, Transform, an enum or struct name. Prefix 'Array of ' for arrays."), *TypeArg);
+		return false;
+	}
+
+	if (bIsArray)
+	{
+		OutType.ContainerType = EPinContainerType::Array;
+	}
+	return true;
+}
+
+FString FMCPInspectionUtils::MemberTypeToString(const FEdGraphPinType& PinType)
+{
+	// User Defined assets are found by package path, native ones by object path. FindEnum and FindStruct accept both.
+	const auto TypeNameOf = [](const UObject* Object) -> FString
+	{
+		const bool bUserDefined = Object->IsA<UUserDefinedStruct>() || Object->IsA<UUserDefinedEnum>();
+		return bUserDefined ? Object->GetOutermost()->GetName() : Object->GetPathName();
+	};
+
+	FString Base;
+	if (MCPCompat::IsRealPinType(PinType))
+	{
+		Base = TEXT("Float");
+	}
+	else if (PinType.PinCategory == UEdGraphSchema_K2::PC_Boolean)
+	{
+		Base = TEXT("Boolean");
+	}
+	else if (PinType.PinCategory == UEdGraphSchema_K2::PC_Int)
+	{
+		Base = TEXT("Integer");
+	}
+	else if (PinType.PinCategory == UEdGraphSchema_K2::PC_Int64)
+	{
+		Base = TEXT("Int64");
+	}
+	else if (PinType.PinCategory == UEdGraphSchema_K2::PC_String)
+	{
+		Base = TEXT("String");
+	}
+	else if (PinType.PinCategory == UEdGraphSchema_K2::PC_Name)
+	{
+		Base = TEXT("Name");
+	}
+	else if (PinType.PinCategory == UEdGraphSchema_K2::PC_Text)
+	{
+		Base = TEXT("Text");
+	}
+	else if (PinType.PinCategory == UEdGraphSchema_K2::PC_Byte && PinType.PinSubCategoryObject.IsValid())
+	{
+		Base = TypeNameOf(PinType.PinSubCategoryObject.Get());
+	}
+	else if (PinType.PinCategory == UEdGraphSchema_K2::PC_Struct && PinType.PinSubCategoryObject.IsValid())
+	{
+		const UObject* Struct = PinType.PinSubCategoryObject.Get();
+		if (Struct == TBaseStructure<FVector>::Get())
+		{
+			Base = TEXT("Vector");
+		}
+		else if (Struct == TBaseStructure<FVector2D>::Get())
+		{
+			Base = TEXT("Vector2D");
+		}
+		else if (Struct == TBaseStructure<FRotator>::Get())
+		{
+			Base = TEXT("Rotator");
+		}
+		else if (Struct == TBaseStructure<FTransform>::Get())
+		{
+			Base = TEXT("Transform");
+		}
+		else
+		{
+			Base = TypeNameOf(Struct);
+		}
+	}
+	else
+	{
+		Base = PinType.PinCategory.ToString();
+	}
+
+	switch (PinType.ContainerType)
+	{
+	case EPinContainerType::Array:
+		return FString::Printf(TEXT("Array of %s"), *Base);
+	case EPinContainerType::Set:
+		return FString::Printf(TEXT("Set of %s"), *Base);
+	case EPinContainerType::Map:
+		return FString::Printf(TEXT("Map of %s"), *Base);
+	default:
+		return Base;
+	}
 }
 
 TSharedPtr<FJsonValue> FMCPInspectionUtils::PropertyValueToJson(FProperty* Property, const void* ValuePtr)

@@ -12,7 +12,7 @@
  * Counterpart of get_data_table_info (same column names and value formats).
  *
  * Parameters:
- *   - table_name: Data Table name or full asset path (e.g. /Game/Data/CDT_SCPNItems)
+ *   - table_name: Data Table name or full asset path (e.g. /Game/Data/CDT_Example)
  *   - row_name: Row to edit
  *   - values (optional): column name -> value. Only the listed columns change.
  *       Column names are the names authored in the editor (as returned by get_data_table_info).

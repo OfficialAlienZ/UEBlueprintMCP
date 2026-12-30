@@ -9,6 +9,7 @@
 #include "Actions/AIActions.h"
 #include "Actions/AssetInspectionActions.h"
 #include "Actions/DataTableActions.h"
+#include "Actions/UserStructActions.h"
 #include "Actions/SearchActions.h"
 #include "Actions/ObjectInspectionActions.h"
 #include "Actions/PIEActions.h"
@@ -24,6 +25,7 @@
 #include "Actions/FlowNodeActions.h"
 #include "Actions/ProjectActions.h"
 #include "Actions/UMGActions.h"
+#include "Actions/UMGUserWidgetActions.h"
 #include "Actions/UMGLayoutActions.h"
 #include "Actions/UMGAnimationActions.h"
 #include "Actions/UMGSpecActions.h"
@@ -118,6 +120,7 @@ void UMCPBridge::RegisterActions()
 	ActionHandlers.Add(TEXT("get_project_config"), MakeShared<FGetProjectConfigAction>());
 	ActionHandlers.Add(TEXT("create_data_table"), MakeShared<FCreateDataTableAction>());
 	ActionHandlers.Add(TEXT("set_data_table_row"), MakeShared<FSetDataTableRowAction>());
+	ActionHandlers.Add(TEXT("edit_user_struct_members"), MakeShared<FEditUserStructMembersAction>());
 
 	// =========================================================================
 	// Editor Actions (actors, viewport, save)
@@ -231,6 +234,7 @@ void UMCPBridge::RegisterActions()
 	// Node Actions - Spawn Actor Nodes
 	// =========================================================================
 	ActionHandlers.Add(TEXT("add_spawn_actor_from_class_node"), MakeShared<FAddSpawnActorFromClassNodeAction>());
+	ActionHandlers.Add(TEXT("add_create_widget_node"), MakeShared<FAddCreateWidgetNodeAction>());
 	ActionHandlers.Add(TEXT("call_blueprint_function"), MakeShared<FCallBlueprintFunctionAction>());
 
 	// =========================================================================
@@ -261,6 +265,7 @@ void UMCPBridge::RegisterActions()
 	ActionHandlers.Add(TEXT("add_button_to_widget"), MakeShared<FAddButtonToWidgetAction>());
 	ActionHandlers.Add(TEXT("add_editable_text_box_to_widget"), MakeShared<FAddEditableTextBoxToWidgetAction>());
 	ActionHandlers.Add(TEXT("add_image_to_widget"), MakeShared<FAddImageToWidgetAction>());
+	ActionHandlers.Add(TEXT("add_user_widget_to_widget"), MakeShared<FAddUserWidgetToWidgetAction>());
 	ActionHandlers.Add(TEXT("duplicate_widget"), MakeShared<FDuplicateWidgetAction>());
 	ActionHandlers.Add(TEXT("remove_widget"), MakeShared<FRemoveWidgetAction>());
 	ActionHandlers.Add(TEXT("rename_widget"), MakeShared<FRenameWidgetAction>());

@@ -1025,7 +1025,7 @@ TSharedPtr<FJsonObject> FAddBlueprintVariableAction::ExecuteInternal(const TShar
 	}
 	else if (VariableType.StartsWith(TEXT("Object:"), ESearchCase::IgnoreCase))
 	{
-		// Generic object reference: 'Object:StaticMesh', 'Object:/Script/Engine.Material', 'Object:BP_Objective'
+		// Generic object reference: 'Object:StaticMesh', 'Object:/Script/Engine.Material', 'Object:BP_Example'
 		const FString ClassName = VariableType.Mid(7).TrimStartAndEnd();
 		UClass* ObjectClass = ResolveOwnerClass(ClassName);
 		if (!ObjectClass)
@@ -1126,7 +1126,7 @@ bool FAddBlueprintVariableGetAction::Validate(const TSharedPtr<FJsonObject>& Par
 namespace
 {
 	/**
-	 * Resolve a class from a Blueprint name/path (BP_Objective), a class path
+	 * Resolve a class from a Blueprint name/path (BP_Example), a class path
 	 * (/Script/Engine.Actor, /Game/X/BP_Y.BP_Y_C) or a native class name (Actor / AActor).
 	 */
 	UClass* ResolveOwnerClass(const FString& ClassName)
@@ -1183,7 +1183,7 @@ namespace
 		if (!OwnerClass)
 		{
 			OutError = FString::Printf(
-				TEXT("owner_class '%s' not found. Use a Blueprint name (BP_Objective), a class path or a native class name."), *OwnerClassName);
+				TEXT("owner_class '%s' not found. Use a Blueprint name (BP_Example), a class path or a native class name."), *OwnerClassName);
 			return false;
 		}
 

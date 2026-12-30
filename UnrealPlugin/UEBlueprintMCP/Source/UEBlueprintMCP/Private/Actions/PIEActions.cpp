@@ -4,6 +4,7 @@
 #include "MCPLogCapture.h"
 #include "MCPCompat.h"
 #include "Editor.h"
+#include "Engine/Blueprint.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -11,6 +12,7 @@
 #include "GameFramework/WorldSettings.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/OutputDevice.h"
+#include "UObject/UObjectIterator.h"
 
 namespace
 {
@@ -130,6 +132,21 @@ bool FMCPPIE::ConsumeExpiredStartRequest()
 // FStartPIEAction
 // ============================================================================
 
+/** Names of loaded Blueprints whose last compile failed. PIE opens a blocking dialog for these. */
+static TArray<FString> PIE_CollectBrokenBlueprints()
+{
+	TArray<FString> Names;
+	for (TObjectIterator<UBlueprint> It; It; ++It)
+	{
+		UBlueprint* Blueprint = *It;
+		if (IsValid(Blueprint) && Blueprint->Status == BS_Error)
+		{
+			Names.Add(Blueprint->GetPathName());
+		}
+	}
+	return Names;
+}
+
 bool FStartPIEAction::Validate(const TSharedPtr<FJsonObject>& Params, FMCPEditorContext& Context, FString& OutError)
 {
 	if (!GEditor || !GEditor->GetEditorWorldContext().World())
@@ -145,6 +162,17 @@ bool FStartPIEAction::Validate(const TSharedPtr<FJsonObject>& Params, FMCPEditor
 	if (FMCPPIE::IsStartPending())
 	{
 		OutError = TEXT("A PIE start is already pending. Poll get_pie_status until state is 'running'.");
+		return false;
+	}
+
+	const TArray<FString> Broken = PIE_CollectBrokenBlueprints();
+	if (Broken.Num() > 0)
+	{
+		constexpr int32 MaxListed = 10;
+		const FString Listed = FString::Join(TArray<FString>(Broken.GetData(), FMath::Min(Broken.Num(), MaxListed)), TEXT(", "));
+		const FString More = Broken.Num() > MaxListed ? FString::Printf(TEXT(" and %d more"), Broken.Num() - MaxListed) : FString();
+		OutError = FString::Printf(TEXT("PIE was not started: %d Blueprint(s) have compile errors and PIE would open a blocking dialog: %s%s. Fix them, run compile_blueprint on each, then call start_pie again."),
+			Broken.Num(), *Listed, *More);
 		return false;
 	}
 	return true;
@@ -350,6 +378,14 @@ bool FExecuteConsoleCommandAction::Validate(const TSharedPtr<FJsonObject>& Param
 		return false;
 	}
 
+	// A map change while PIE runs replaces the editor world under the PIE world and crashes the editor
+	// (Map_Load asserts Context.World() == GWorld). Stop PIE first, then load the map.
+	if ((Token == TEXT("map") || Token == TEXT("open")) && FMCPPIE::IsRunning())
+	{
+		OutError = TEXT("Map changes are refused while PIE runs (they crash the editor). Call stop_pie first, then run the map command.");
+		return false;
+	}
+
 	if (!GEditor)
 	{
 		OutError = TEXT("Editor is not available.");
@@ -376,6 +412,38 @@ TSharedPtr<FJsonObject> FExecuteConsoleCommandAction::ExecuteInternal(const TSha
 	const FString WorldName = GetOptionalString(Params, TEXT("world"), TEXT("auto")).ToLower();
 
 	const bool bUsePIE = WorldName == TEXT("pie") || (WorldName == TEXT("auto") && FMCPPIE::IsRunning());
+
+	// MAP/OPEN replace the world. Running them from inside this game-thread task loads the new level
+	// in the middle of the frame's tick group, so the old world's queued tick functions then run on
+	// destroyed actors (FTickFunction::ExecuteTick crash). Defer to the core ticker, which runs at the
+	// start of the frame, before any world ticks.
+	const FString UpperCommand = Command.ToUpper();
+	if (!bUsePIE && (UpperCommand.StartsWith(TEXT("MAP ")) || UpperCommand.StartsWith(TEXT("OPEN "))))
+	{
+		UE_LOG(LogTemp, Log, TEXT("UEBlueprintMCP: deferring world-changing command '%s' to the next frame"), *Command);
+		MCPCompat::AddCoreTicker([Command](float) -> bool
+		{
+			UE_LOG(LogTemp, Log, TEXT("UEBlueprintMCP: executing deferred command '%s'"), *Command);
+			if (GEditor)
+			{
+				if (UWorld* EditorWorld = GEditor->GetEditorWorldContext().World())
+				{
+					const bool bDeferredHandled = GEngine->Exec(EditorWorld, *Command, *GLog);
+					UE_LOG(LogTemp, Log, TEXT("UEBlueprintMCP: deferred command '%s' handled=%s"), *Command, bDeferredHandled ? TEXT("yes") : TEXT("no"));
+				}
+			}
+			return false;
+		}, 0.0f);
+
+		TSharedPtr<FJsonObject> Deferred = MakeShared<FJsonObject>();
+		Deferred->SetStringField(TEXT("command"), Command);
+		Deferred->SetStringField(TEXT("world"), TEXT("editor"));
+		Deferred->SetBoolField(TEXT("handled"), true);
+		Deferred->SetBoolField(TEXT("deferred"), true);
+		Deferred->SetStringField(TEXT("output"), TEXT("Scheduled for the start of the next frame. Check the editor log for 'deferred command' before using the new level."));
+		return CreateSuccessResponse(Deferred);
+	}
+
 	UWorld* World = bUsePIE ? GEditor->PlayWorld : GEditor->GetEditorWorldContext().World();
 	if (!World)
 	{

@@ -183,7 +183,7 @@ def get_tools() -> list[Tool]:
                 "Create a new function graph in a Blueprint with inputs/outputs. Parameter types: Float, Boolean, "
                 "Integer, String, Name, Text, Vector, Rotator, Transform, Object / Class (with a 'class' key), or a "
                 "class / Blueprint name directly as the type (e.g. 'Actor', 'Character' = object reference), or an enum / "
-                "struct name directly (e.g. 'E_RarityType', 'S_SCPNInventoryItem'; or type 'Enum' / 'Struct' with a 'class' key). "
+                "struct name directly (e.g. 'E_Example', 'S_Example'; or type 'Enum' / 'Struct' with a 'class' key). "
                 "Unknown types are rejected."
             ),
             inputSchema={
@@ -245,7 +245,7 @@ def get_tools() -> list[Tool]:
                 "properties": {
                     "blueprint_name": {"type": "string", "description": "Name of the Blueprint"},
                     "variable_name": {"type": "string", "description": "Name of the variable"},
-                    "variable_type": {"type": "string", "description": "Type (Boolean, Integer, Float, String, Name, Text, Vector, Vector2D, EventDispatcher, Texture, Object:<Class>, etc.). Texture = Texture Object Reference (UTexture2D). Object:<Class> = object reference to any class (Object:StaticMesh, Object:/Script/Engine.Material, Object:BP_Objective). Wrap in an array container for an Array variable: 'Array of String', 'String[]', 'Array<String>' or 'String Array'"},
+                    "variable_type": {"type": "string", "description": "Type (Boolean, Integer, Float, String, Name, Text, Vector, Vector2D, EventDispatcher, Texture, Object:<Class>, etc.). Texture = Texture Object Reference (UTexture2D). Object:<Class> = object reference to any class (Object:StaticMesh, Object:/Script/Engine.Material, Object:BP_Example). Wrap in an array container for an Array variable: 'Array of String', 'String[]', 'Array<String>' or 'String Array'"},
                     "is_exposed": {"type": "boolean", "description": "Expose to editor"},
                     "replicated": {"type": "boolean", "description": "Tick the Replicated checkbox (false clears it)"},
                     "replication_condition": {"type": "string", "description": "Replication condition, e.g. None, InitialOnly, OwnerOnly, SkipOwner, SimulatedOnly, AutonomousOnly, Custom. Implies replicated=true"}
@@ -258,15 +258,15 @@ def get_tools() -> list[Tool]:
             description=(
                 "Add a Variable Get node to a Blueprint graph. By default it reads a variable of the Blueprint "
                 "being edited. With owner_class it reads a variable of ANOTHER object instead: the node gets a "
-                "Target ('self') input pin, connect it to the object reference (e.g. owner_class BP_Objective, "
-                "variable_name 'Missing Items')."
+                "Target ('self') input pin, connect it to the object reference (e.g. owner_class BP_Example, "
+                "variable_name 'MyVariable')."
             ),
             inputSchema={
                 "type": "object",
                 "properties": {
                     "blueprint_name": {"type": "string", "description": "Name of the Blueprint"},
                     "variable_name": {"type": "string", "description": "Name of the variable"},
-                    "owner_class": {"type": "string", "description": "Optional. Class that owns the variable when it belongs to another object: Blueprint name/path (BP_Objective), class path or native class name. Omit for the Blueprint's own variables."},
+                    "owner_class": {"type": "string", "description": "Optional. Class that owns the variable when it belongs to another object: Blueprint name/path (BP_Example), class path or native class name. Omit for the Blueprint's own variables."},
                     "node_position": {"type": "string", "description": "[X, Y] position. Omit to auto-place (nodes added without it are laid out left to right and re-flowed when wired)"},
                     "graph_name": {"type": "string", "description": "Optional function graph name"}
                 },
@@ -527,6 +527,21 @@ def get_tools() -> list[Tool]:
                 "required": ["blueprint_name", "class_to_spawn"]
             }
         ),
+        Tool(
+            name="add_create_widget_node",
+            description="Add a Create Widget node for a Widget Blueprint class (runtime widget creation). With variable_name, also adds a Set node for that variable, wired from the Create Widget exec and return value. The variable must already exist; a type mismatch is reported in the response as value_connected: false.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "blueprint_name": {"type": "string", "description": "Name of the Blueprint that contains the graph"},
+                    "widget_class": {"type": "string", "description": "Widget Blueprint to create, e.g. WBP_Picker or /Game/UI/WBP_Picker"},
+                    "variable_name": {"type": "string", "description": "Optional existing variable to assign the created widget to"},
+                    "node_position": {"type": "array", "items": {"type": "number"}, "description": "[X, Y] position. Omit to auto-place"},
+                    "graph_name": {"type": "string", "description": "Optional function graph name"}
+                },
+                "required": ["blueprint_name", "widget_class"]
+            }
+        ),
 
         # =====================================================================
         # Graph Operations
@@ -734,6 +749,7 @@ TOOL_HANDLERS = {
     "add_macro_instance_node": "add_macro_instance_node",
     # Spawning
     "add_spawn_actor_from_class_node": "add_spawn_actor_from_class_node",
+    "add_create_widget_node": "add_create_widget_node",
     # Graph Operations
     "connect_blueprint_nodes": "connect_blueprint_nodes",
     "disconnect_blueprint_nodes": "disconnect_blueprint_nodes",

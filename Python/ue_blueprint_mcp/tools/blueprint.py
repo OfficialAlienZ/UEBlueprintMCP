@@ -208,13 +208,49 @@ def get_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "table_name": {"type": "string", "description": "Data Table name or full path (e.g. /Game/Data/CDT_SCPNItems)"},
+                    "table_name": {"type": "string", "description": "Data Table name or full path (e.g. /Game/Data/CDT_Example)"},
                     "row_name": {"type": "string", "description": "Row to edit"},
-                    "values": {"type": "object", "description": "Column name -> new value, e.g. {\"DisplayName\": \"Adrenaline Shot\"}"},
+                    "values": {"type": "object", "description": "Column name -> new value, e.g. {\"DisplayName\": \"New Display Name\"}"},
                     "create_if_missing": {"type": "boolean", "description": "Add the row (default values + 'values') when it does not exist (default false)"},
                     "delete_row": {"type": "boolean", "description": "Remove the row instead of editing it (default false)"}
                 },
                 "required": ["table_name", "row_name"]
+            }
+        ),
+        Tool(
+            name="edit_user_struct_members",
+            description=(
+                "Edit the members of an existing User Defined Struct (e.g. the row struct of a Data Table, S_Item). "
+                "operations run in order: add {name, type, default_value?} appends a member; "
+                "rename {member, name} renames one; remove {member} deletes one; "
+                "set_type {member, type} changes its type and clears the default; "
+                "set_default {member, default_value} sets the default (empty string resets it). "
+                "Member names are case-insensitive. Types are the same as create_data_table. "
+                "Every operation is checked before anything changes; the struct is compiled once at the end. "
+                "Renaming or removing a member can break Blueprint nodes and Data Table cells that use it. "
+                "Rejected while PIE is running."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "struct_name": {"type": "string", "description": "User Defined Struct: short name (S_Item) or path (/Game/Data/S_Item)"},
+                    "operations": {
+                        "type": "array",
+                        "description": "Operations applied in order",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "op": {"type": "string", "enum": ["add", "rename", "remove", "set_type", "set_default"], "description": "Operation to perform"},
+                                "member": {"type": "string", "description": "Existing member name (rename, remove, set_type, set_default)"},
+                                "name": {"type": "string", "description": "add: new member name; rename: new name"},
+                                "type": {"type": "string", "description": "Member type (add, set_type): Boolean, Integer, Int64, Float, String, Name, Text, Vector, Vector2D, Rotator, Transform, an enum or struct name; prefix 'Array of ' for arrays"},
+                                "default_value": {"type": "string", "description": "Default as text. add: optional; set_default: required (empty string resets it)"}
+                            },
+                            "required": ["op"]
+                        }
+                    }
+                },
+                "required": ["struct_name", "operations"]
             }
         ),
         Tool(
@@ -365,22 +401,6 @@ def get_tools() -> list[Tool]:
             }
         ),
 
-        # Spawning
-        Tool(
-            name="spawn_blueprint_actor",
-            description="Spawn an instance of a Blueprint in the level.",
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "blueprint_name": {"type": "string", "description": "Name of the Blueprint to spawn"},
-                    "actor_name": {"type": "string", "description": "Name for the spawned actor"},
-                    "location": {"type": "array", "items": {"type": "number"}, "description": "[x, y, z]"},
-                    "rotation": {"type": "array", "items": {"type": "number"}, "description": "[pitch, yaw, roll]"}
-                },
-                "required": ["blueprint_name", "actor_name"]
-            }
-        ),
-
         # Materials
         Tool(
             name="create_colored_material",
@@ -407,6 +427,7 @@ TOOL_HANDLERS = {
     "get_data_table_info": "get_data_table_info",
     "create_data_table": "create_data_table",
     "set_data_table_row": "set_data_table_row",
+    "edit_user_struct_members": "edit_user_struct_members",
     "get_object_properties": "get_object_properties",
     "get_project_config": "get_project_config",
     "set_blueprint_property": "set_blueprint_property",
@@ -414,7 +435,6 @@ TOOL_HANDLERS = {
     "set_static_mesh_properties": "set_static_mesh_properties",
     "set_component_property": "set_component_property",
     "set_physics_properties": "set_physics_properties",
-    "spawn_blueprint_actor": "spawn_blueprint_actor",
     "create_colored_material": "create_colored_material",
 }
 
